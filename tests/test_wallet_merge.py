@@ -61,8 +61,8 @@ class WalletMergeTests(unittest.TestCase):
 
     def test_mount_is_recessed_without_entering_card_space(self):
         self.assertGreaterEqual(self.report['new_material_min_y_mm'], CARD_BACK_Y-.001)
-        self.assertAlmostEqual(self.report['closed_protrusion_past_original_back_mm'], 4.7, places=3)
-        self.assertAlmostEqual(self.report['fixed_face_protrusion_past_original_back_mm'], 1.1, places=3)
+        self.assertAlmostEqual(self.report['closed_protrusion_past_original_back_mm'], 4.3, places=3)
+        self.assertAlmostEqual(self.report['fixed_face_protrusion_past_original_back_mm'], .9, places=3)
         self.assertGreater(self.report['wall_removed_mm3'], 0)
 
     @staticmethod

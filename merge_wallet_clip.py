@@ -102,14 +102,17 @@ def blend_fixed_perimeter(solid, fixed_bounds, pocket_bounds):
     collar around every cap. The original shell is joined afterwards and
     supplies its unchanged wall/rib surface at the outside of the blends.
     """
-    rise = CLIP_FACE_Y - BACK_WALL_BASE_Y
+    # Match the float32 face plane used by the STL/Manifold input. Using
+    # the nominal decimal value can leave a thin sheet that collapses on export.
+    face_y = float(np.float32(CLIP_FACE_Y))
+    rise = face_y - BACK_WALL_BASE_Y
     widths = {}
 
     def profile(edge, width, sign=1):
         # Smoothstep is tangent to the plate face and the base wall level.
         # Linear facets approximate the curve to well below STL tolerance.
-        points = [(edge-sign*width, CLIP_FACE_Y+1),
-                  (edge+sign, CLIP_FACE_Y+1), (edge+sign, BACK_WALL_BASE_Y)]
+        points = [(edge-sign*width, face_y+1),
+                  (edge+sign, face_y+1), (edge+sign, BACK_WALL_BASE_Y)]
         for t in np.linspace(0, 1, 65):
             y = BACK_WALL_BASE_Y + rise*t*t*(3-2*t)
             points.append((edge-sign*width*t, y))

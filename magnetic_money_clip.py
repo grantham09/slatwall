@@ -28,7 +28,7 @@ BODY_START_X = 5.3
 TIP_X = 61.8  # About 1.5 times the previous 41.2 mm reach.
 CORNER_RADIUS = 3.0
 PLATE_EDGE_RADIUS = 0.6  # Round the outer face rims, not pocket or hinge edges.
-PLATE_THICKNESS = 3.6
+PLATE_THICKNESS = 3.4
 FINGER_RECESS_WIDTH = 9.0
 FINGER_RECESS_REACH = 1.8
 FINGER_RECESS_DEPTH = 1.0
@@ -50,10 +50,10 @@ RADIAL_CLEARANCE = 0.30
 PIN_HOLE_D = AXLE_D + 2 * RADIAL_CLEARANCE
 
 # Second captive hinge, before the magnet pockets. Its barrel stays within
-# the 3.6 mm plate thickness so neither face gets a raised lump.
+# the plate thickness so neither face gets a raised lump.
 SECOND_PIVOT_X = 12.0
 SECOND_PIVOT_Z = PLATE_THICKNESS/2
-SECOND_RADIUS = 1.8
+SECOND_RADIUS = PLATE_THICKNESS/2
 SECOND_END_RADIUS = 0.2
 SECOND_LAND_HEIGHT = SECOND_RADIUS/3
 SECOND_LAND_HALF_WIDTH = SECOND_RADIUS*sqrt(5)/3
@@ -65,7 +65,7 @@ MAGNET_LENGTH = 10.0  # Along the jaw (X).
 MAGNET_WIDTH = 5.0    # Across the jaw (Y).
 MAGNET_SIZE = (MAGNET_LENGTH, MAGNET_WIDTH)
 MAGNET_THICKNESS = 2.0
-MAGNET_SKIN = 1.0  # Flat, uninterrupted pocket floor behind each magnet.
+MAGNET_SKIN = 0.8  # Flat, uninterrupted pocket floor behind each magnet.
 MAGNET_POCKET_SIZE = (12.3, 7.3)  # Includes room for the split cap skirt.
 MAGNET_POCKET_DEPTH = PLATE_THICKNESS - MAGNET_SKIN
 MAGNET_ROWS = (27.0, 49.0)

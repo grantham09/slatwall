@@ -4,7 +4,8 @@ from math import radians, sin, cos
 from build123d import Align, Box, GeomType, Plane, Pos, Rot
 from magnetic_money_clip import (
     make_clip, make_jaw, make_print_layout, RADIAL_CLEARANCE,
-    PLATE_THICKNESS, TIP_X, WIDTH, PLATE_EDGE_RADIUS, THREE_KNUCKLES, TWO_KNUCKLES,
+    PLATE_THICKNESS, TIP_X, WIDTH, PLATE_EDGE_RADIUS, KNUCKLE_RADIUS,
+    THREE_KNUCKLES, TWO_KNUCKLES,
     MAGNET_CENTRES, MAGNET_SKIN, MAGNET_POCKET_DEPTH,
     MAGNET_LENGTH, MAGNET_WIDTH, MAGNET_THICKNESS, MAGNET_SIZE, CAP_FLANGE_SIZE,
     MAGNET_POCKET_SIZE, pocket_prism,
@@ -37,7 +38,7 @@ class MoneyClipTests(unittest.TestCase):
                     self.assertAlmostEqual(root.distance_to(wallet), RADIAL_CLEARANCE, places=5)
 
     def test_second_joint_moves_without_collisions(self):
-        self.assertAlmostEqual(SECOND_RADIUS - SECOND_BORE_D/2, .9)
+        self.assertAlmostEqual(SECOND_RADIUS - SECOND_BORE_D/2, .8)
         for angle in (-20, 0, 20):
             parts = make_clip(90, angle)
             for a, b in combinations(parts, 2):
@@ -46,7 +47,7 @@ class MoneyClipTests(unittest.TestCase):
     def test_hinge_end_rims_are_rounded_and_pad_lips_are_removed(self):
         root, _, _ = make_clip(90)
         for sign in (-1, 1):
-            for x, z in ((-3.55, PLATE_THICKNESS),
+            for x, z in ((-KNUCKLE_RADIUS+.05, PLATE_THICKNESS),
                          (SECOND_PIVOT_X+SECOND_RADIUS-.03, SECOND_PIVOT_Z)):
                 edge = Pos(x, sign*(WIDTH/2-.02), z) * Box(.02, .01, .02)
                 barrel = Pos(x, sign*(WIDTH/2-.7), z) * Box(.02, .01, .02)

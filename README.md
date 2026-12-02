@@ -114,7 +114,7 @@ It is an inspection STEP of the three articulated pieces without caps, not
 a printing orientation. The `closed` state shows the empty assembly with
 all 16 caps installed.
 
-Jaw thickness remains **3.6 mm**: a 2 mm magnet, 1.0 mm flat protective
+Jaw thickness is **3.4 mm**: a 2 mm magnet, 0.8 mm flat protective
 back skin, a uniform 0.4 mm cap and 0.2 mm total installation clearance.
 Each magnet has its own pointed snap cap (20.3 × 7.65 mm overall), with
 0.9 mm walls, 0.8 mm split slots and 0.10 mm snap interference per side.
@@ -141,8 +141,8 @@ Exports into `output/`:
 Print the main STL **as oriented**: the wallet jaw upright at 90 degrees,
 root link and closing plate flat, caps flange-down with split skirts up.
 The primary hinge retains its 2.4 mm printed axle. The second hinge fits
-within the plate thickness: 3.6 mm barrel diameter, **1.2 mm printed axle**,
-1.8 mm bore and **0.9 mm bearing walls**. Both joints have 0.30 mm radial
+within the plate thickness: 3.4 mm barrel diameter, **1.2 mm printed axle**,
+1.8 mm bore and **0.8 mm bearing walls**. Both joints have 0.30 mm radial
 and 0.35 mm axial clearances. The smaller axle must be physically tested
 for strength and cycling before wallet use; CAD does not establish durability.
 
@@ -174,7 +174,7 @@ surface: one centred on each long side and one on the free end. Each is
 9 mm wide, reaches 1.8 mm inward, and is at most 1 mm deep. They give a
 fingertip or nail purchase between the plates without changing the wallet
 jaw, hinge geometry or magnet pockets. The recess floors retain at least
-2.6 mm of plate thickness.
+2.4 mm of plate thickness.
 
 ## Cascade wallet with recessed clip
 
@@ -192,16 +192,17 @@ not enter the card cavity. The original card-lifting mechanism is retained
 as a separate, unchanged part. The small rear bulge of the clip's root web
 is trimmed flush with that boundary.
 
-The fixed money-facing surface is **1.1 mm beyond the original back**.
-With the empty clip closed, it extends **4.7 mm beyond the original back**;
-the complete closed assembly is approximately **60 × 20.6 × 106.5 mm**.
+The fixed money-facing surface is **0.9 mm beyond the original back**.
+With the empty clip closed, it extends **4.3 mm beyond the original back**;
+the complete closed assembly is approximately **60 × 20.2 × 106.5 mm**.
 The fixed plate's two side rims and top rim now curve down into the original
 wallet wall, so those outer edges meet the wall surface. Only the perimeter
-is thinned: the magnet seats, cap collars and both hinges retain their
-previous geometry. The moving plate is unchanged. Magnet regions remain
-about 1.1–1.6 mm proud of the surrounding back, depending on the original
-ribs; this does not make the entire fixed plate face flush. The empty closed
-clip's maximum protrusion is still 4.7 mm.
+is blended; the 0.8 mm backing remains intact behind the magnet pockets.
+Both plates are 3.4 mm thick, with the same caps and pocket depths as before.
+Magnet regions remain about 0.9–1.4 mm proud of the surrounding back,
+depending on the original ribs; this does not make the entire fixed plate
+face flush. The empty closed
+clip's maximum protrusion is 4.3 mm.
 
 The side blends occupy up to 0.7 mm of the rim and the top blend up to
 1.5 mm. These widths shrink automatically if needed to preserve at least
@@ -209,9 +210,9 @@ The side blends occupy up to 0.7 mm of the rim and the top blend up to
 wallet wall supports the blends. Deeper recessing at the magnet areas would
 require thinner pocket floors or thinner magnets.
 
-![Actual side-edge section before and after blending](docs/wallet_edge_blend_section.png)
+![Actual side-edge section before and after thinning the backing](docs/wallet_edge_blend_section.png)
 The back wall is only 2–2.5 mm thick, so recessing farther with the current
-clip would intrude into the card/mechanism space. About 1,476 mm³ of old
+clip would intrude into the card/mechanism space. About 1,653 mm³ of old
 shell material is removed, primarily from magnet pockets and hinge clearance.
 
 Import the print STL **as one assembly and keep every part's relative
@@ -259,8 +260,9 @@ cutting box. The merger remains a measured fit for the supplied wallet STL.
 
 The primary hinge barrel end rims have **0.3 mm roundovers**, and the small
 second hinge has **0.2 mm roundovers**. The bore diameters, printed pins and
-axial face positions stay unchanged. The main bearing spans retain their
-original wall thickness; the end rims have a short rounded lead-in.
+axial face positions stay unchanged. Barrel diameters follow the plate
+thickness; the second hinge retains 0.8 mm bearing walls along its main span,
+with a short rounded lead-in at the end rims.
 Printing pads now meet the barrel curves at one-third of their radius height,
 removing the previous projecting lips while retaining a flat bed-contact
 land. Their widths follow the barrel radii rather than protruding beyond them.
