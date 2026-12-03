@@ -331,3 +331,57 @@ it does not simulate TPU deformation. The model is a starting point for
 TPU 95A: flexibility, repeated bending, material interfaces and magnet
 retention still need a physical trial. This variant does not alter the
 original pin-hinge design or the existing wallet merge.
+
+## Cascade wallet with the mixed-filament clip
+
+The recessed wallet version of the TPU clip is
+[models/cascade_wallet_mixed_print.3mf](models/cascade_wallet_mixed_print.3mf).
+It attaches to the **lever-free +Y back** of the same supplied Cascade V3
+wallet. The fixed magnet plate is fused into the PLA shell. Both clip plates
+and the wallet print upright, with the **0.6 mm release gap** between the
+money-facing surfaces. Sixteen loose PLA magnet covers print beside them.
+
+![Merged wallet with upright TPU money clip](docs/cascade_wallet_mixed_closed.png)
+
+The fixed money-facing surface is **0.9 mm beyond the original wallet back**.
+Its side and top edges blend into the existing wall. The inspection assembly,
+including the 0.6 mm print gap, is approximately **60 × 20.8 × 106.5 mm**.
+The original card-facing boundary at Y=9.4 mm and card-lifting mechanism
+are preserved. A **0.8 mm rigid backing wall** remains behind the TPU bend.
+Clearance is cut into the outer wall below the fixed plate so it can flex;
+only the rear of the fixed TPU root taper is trimmed to fit, with a sloping
+transition into the original anchor plane. All eight buried dovetail anchors
+and their PLA bridges remain intact. The exposed TPU section stays 6 mm high.
+
+Import the 3MF as **one assembly** into the Creator 5 slicer profile. Assign
+**TPU 95A - Flexible bottom and captured anchors** to its TPU tool. Assign
+the wallet, card mechanism, moving plate and all caps to PLA. Material names
+and colors are provided, but tool assignment must be checked in the slicer.
+Keep every part in its relative position; the card mechanism is a separate
+print-in-place part. Separate, aligned material files are also available:
+
+- [models/cascade_wallet_mixed_pla.stl](models/cascade_wallet_mixed_pla.stl)
+  contains the 19 rigid parts.
+- [models/cascade_wallet_mixed_tpu.stl](models/cascade_wallet_mixed_tpu.stl)
+  contains the single continuous flexure.
+
+Regenerate or inspect the actual exported meshes with
+[merge_wallet_mixed_clip.py](merge_wallet_mixed_clip.py):
+
+```sh
+python -m pip install -r requirements-wallet.txt
+python merge_wallet_mixed_clip.py
+python merge_wallet_mixed_clip.py --view
+python merge_wallet_mixed_clip.py --view --view-state closed
+python -m unittest discover -s tests -p 'test_*mixed*.py' -v
+```
+
+Outputs in `output/wallet_mixed_merge/` include the 3MF, material STLs,
+individual component STLs, assembled inspection meshes and `merge_report.json`.
+The `closed` view installs the covers and retains the printing gap; it does
+not simulate bending the TPU. Viewing requires `ocp-vscode` and the OCP CAD
+Viewer extension. Checks cover watertight exported parts, the unchanged card
+mechanism, card-space/backing preservation, free magnet seats, anchor bridges,
+bend clearance and sampled outward movement of the rigid plate. Those
+samples do not establish the real TPU motion, fatigue life or printing
+reliability; the assembled wallet still needs a physical trial.
