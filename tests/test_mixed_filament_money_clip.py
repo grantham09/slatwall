@@ -51,16 +51,31 @@ class MixedFilamentTests(unittest.TestCase):
 
     def test_thin_flexure_webs_and_rigid_anchor_skins(self):
         for y in (-mixed.PLATE_THICKNESS/2, mixed.PRINT_GAP+mixed.PLATE_THICKNESS/2):
-            web = Pos(0, y, 5)*Box(1, mixed.FLEXURE_THICKNESS, 1)
+            web = Pos(0, y, 3.2)*Box(1, mixed.FLEXURE_THICKNESS, 1)
             self.assertAlmostEqual(overlap(self.parts.tpu, web), web.volume, places=6)
             for offset in (-.6, .6):
-                outside = Pos(0, y+offset, 5)*Box(1, .1, 1)
+                outside = Pos(0, y+offset, 3.2)*Box(1, .1, 1)
                 self.assertLess(abs(overlap(self.parts.tpu, outside)), 1e-6)
         for rigid, y in ((self.parts.fixed, -mixed.PLATE_THICKNESS/2),
                          (self.parts.moving, mixed.PRINT_GAP+mixed.PLATE_THICKNESS/2)):
             for offset in (-1.3, 1.3):
-                skin = Pos(mixed.ANCHOR_CENTRES[1], y+offset, 14.8)*Box(1, .7, .4)
+                skin = Pos(mixed.ANCHOR_CENTRES[1], y+offset, mixed.ANCHOR_TOP-.8)*Box(1, .7, .4)
                 self.assertAlmostEqual(overlap(rigid, skin), skin.volume, places=6)
+
+    def test_short_tpu_base_has_rigid_bridges_through_buried_anchors(self):
+        self.assertAlmostEqual(mixed.ANCHOR_BASE, 6)
+        self.assertAlmostEqual(mixed.ANCHOR_TOP-mixed.ANCHOR_BASE, 6)
+        z = mixed.ANCHOR_TOP-mixed.ANCHOR_WINDOW_TOP_WALL-mixed.ANCHOR_WINDOW_SIZE/2
+        for rigid, y in ((self.parts.fixed, -mixed.PLATE_THICKNESS/2),
+                         (self.parts.moving, mixed.PRINT_GAP+mixed.PLATE_THICKNESS/2)):
+            for x in mixed.ANCHOR_CENTRES:
+                # Each PLA bridge crosses the entire TPU core and connects
+                # both enclosing skins; TPU still surrounds its opening.
+                bridge = Pos(x, y, z)*Box(.6, mixed.PLATE_THICKNESS-.2, .6)
+                self.assertAlmostEqual(overlap(rigid, bridge), bridge.volume, places=6)
+                self.assertLess(abs(overlap(self.parts.tpu, bridge)), 1e-6)
+                frame = Pos(x+2.3, y, z)*Box(.8, 1.6, .8)
+                self.assertAlmostEqual(overlap(self.parts.tpu, frame), frame.volume, places=6)
 
     def test_keys_are_captured_in_pull_and_peel_directions(self):
         for rigid, y in ((self.parts.fixed, -mixed.PLATE_THICKNESS/2),

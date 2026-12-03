@@ -281,19 +281,31 @@ rigid PLA, **3.4 mm thick**, with the same sixteen 10 × 5 × 2 mm magnets,
 
 The two jaws **print upright, facing each other in the closed orientation**.
 A **0.6 mm gap** keeps their facing surfaces apart during printing; printing
-them touching would fuse the rigid faces. Thin **0.8 mm TPU webs** run up
-to Z=8 mm and flare into full-thickness roots at Z=12 mm. The curved inner
+them touching would fuse the rigid faces. The exposed TPU section is now
+**6 mm high**, half the previous 12 mm. Thin **0.8 mm TPU webs** run up
+to Z=4 mm and flare into full-thickness roots at Z=6 mm. The curved inner
 bend and flat sole replace the projecting barrels. Curved lower bevels and
 gradual root tapers limit outward growth to 45 degrees or less. The lower
 section is all TPU; the magnet-bearing portion stays rigid so its snap seats
 hold their shape. Loose covers still print flange-down beside the clip.
 
-Four embedded dovetail keys attach each rigid plate to the TPU. Their heads
-are 6 mm wide, necks 3.2 mm wide and cores 1.8 mm thick. Rigid skins 0.8 mm
-thick enclose both faces of every key. The anchors end at Z=15.6 mm, below
-the first magnet seats. These keys resist sliding and peeling without relying
-solely on adhesion between PLA and TPU; both materials support each other
-at the interface during the same print.
+Four perforated dovetail keys attach each rigid plate to the TPU. Their
+buried overlap is **6 mm**, increased from 3.6 mm to provide more contact
+area while keeping the visible TPU short. Heads are 6 mm wide, necks
+3.2 mm wide and cores 1.8 mm thick. Rigid skins 0.8 mm thick enclose both
+faces of every key. A **2.4 × 2.4 mm diamond window** passes through each
+head; PLA fills these windows and joins the enclosing face skins through
+the TPU. These eight rigid bridges and the wider heads resist peeling and
+sliding without relying solely on material adhesion. The TPU surrounding
+each opening retains at least 0.8 mm at the top and 1.8 mm along the sides.
+Windows and head flares use 45-degree slopes, with the two materials
+supporting each other during the same print. Anchors end at Z=12 mm,
+below the first magnet seats. This improves contact area and mechanical
+retention; it does not establish the chemical bond strength of PLA and TPU.
+
+![Cutaway of PLA bridges through the buried TPU keys](docs/mixed_filament_joint_detail.png)
+This inspection cutaway removes one outer PLA skin to expose the buried
+TPU anchors and the rigid bridges through their diamond windows.
 
 The ready-to-slice assembly is
 [models/mixed_filament_money_clip_print.3mf](models/mixed_filament_money_clip_print.3mf).

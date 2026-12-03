@@ -26,13 +26,15 @@ PLATE_THICKNESS = original.PLATE_THICKNESS
 TIP_HEIGHT = original.TIP_X
 PRINT_GAP = 0.6
 FLEXURE_THICKNESS = 0.8  # Two nominal 0.4 mm extrusion widths, TPU 95A.
-FLEXURE_TOP = 8.0
-ANCHOR_BASE = 12.0
-ANCHOR_TOP = 15.6
+FLEXURE_TOP = 4.0
+ANCHOR_BASE = 6.0  # Exposed TPU height; the rigid plates begin here.
+ANCHOR_TOP = 12.0  # Six mm of buried overlap above the exposed TPU section.
 ANCHOR_CORE_THICKNESS = 1.8  # Leaves 0.8 mm rigid skins on both faces.
 ANCHOR_NECK_WIDTH = 3.2
 ANCHOR_HEAD_WIDTH = 6.0
 ANCHOR_CENTRES = (-13.5, -4.5, 4.5, 13.5)
+ANCHOR_WINDOW_SIZE = 2.4  # Diamond openings become rigid bridges through the TPU.
+ANCHOR_WINDOW_TOP_WALL = 0.8
 BED_BEVEL = 0.8
 BED_BEVEL_RUN = 0.6  # Less than the rise, leaving room for a curved support slope.
 
@@ -63,7 +65,8 @@ def plate_location(moving=False, gap=PRINT_GAP):
 
 def make_rigid_plate(*, moving=False):
     """Retain the original magnet-bearing plate, without either pin hinge."""
-    start = original.BODY_START_X
+    # Keep the old root outline corners below the new, lower TPU/PLA seam.
+    start = min(original.BODY_START_X, ANCHOR_BASE-original.CORNER_RADIUS)
     jaw = Pos((start+TIP_HEIGHT)/2, 0, 0) * extrude(
         RectangleRounded(TIP_HEIGHT-start, WIDTH, original.CORNER_RADIUS),
         amount=PLATE_THICKNESS)
@@ -78,10 +81,12 @@ def make_rigid_plate(*, moving=False):
 
 
 def make_anchor_keys(y):
-    """Embedded TPU heads are wider than their necks and enclosed by rigid skins.
+    """Buried, perforated TPU dovetails lock into both rigid face skins.
 
-    Keys grow at 45 degrees. Both materials are printed together, so the TPU
-    supports the rigid socket roofs; there are no unsupported empty sockets.
+    PLA fills each diamond window, joining the front/back skins through the
+    TPU head. The longer overlap increases contact area; the bridges and
+    wide heads resist peeling and sliding independently of adhesion. Flares
+    and window roofs use 45-degree slopes, with both materials printed together.
     """
     keys = []
     half_neck, half_head = ANCHOR_NECK_WIDTH/2, ANCHOR_HEAD_WIDTH/2
@@ -93,8 +98,15 @@ def make_anchor_keys(y):
             (x+half_neck, flare_start), (x+half_head, flare_top),
             (x+half_head, ANCHOR_TOP), (x-half_head, ANCHOR_TOP),
             (x-half_head, flare_top), (x-half_neck, flare_start), align=None)
-        keys.append(Pos(0, y+ANCHOR_CORE_THICKNESS/2, 0) * extrude(
-            Plane.XZ * outline, amount=ANCHOR_CORE_THICKNESS))
+        key = Pos(0, y+ANCHOR_CORE_THICKNESS/2, 0) * extrude(
+            Plane.XZ * outline, amount=ANCHOR_CORE_THICKNESS)
+        half_window = ANCHOR_WINDOW_SIZE/2
+        window_z = ANCHOR_TOP-ANCHOR_WINDOW_TOP_WALL-half_window
+        window = Polygon((x, window_z-half_window), (x+half_window, window_z),
+                         (x, window_z+half_window), (x-half_window, window_z), align=None)
+        cutter = Pos(0, y+ANCHOR_CORE_THICKNESS/2+.1, 0) * extrude(
+            Plane.XZ * window, amount=ANCHOR_CORE_THICKNESS+.2)
+        keys.append(key-cutter)
     return Compound(children=keys)
 
 
@@ -213,6 +225,9 @@ def export_design(output):
         'materials': {'rigid_plates_and_caps': 'PLA', 'flexible_bottom': 'TPU 95A'},
         'print_gap_mm': PRINT_GAP, 'flexure_web_thickness_mm': FLEXURE_THICKNESS,
         'plate_thickness_mm': PLATE_THICKNESS,
+        'exposed_tpu_height_mm': ANCHOR_BASE,
+        'buried_anchor_overlap_mm': ANCHOR_TOP-ANCHOR_BASE,
+        'anchor_bridge_window_mm': ANCHOR_WINDOW_SIZE,
         'rigid_anchor_face_skins_mm': round((PLATE_THICKNESS-ANCHOR_CORE_THICKNESS)/2, 6),
         'magnet_count': 2*len(original.MAGNET_CENTRES), 'magnet_size_mm': [10, 5, 2],
         'assembly_parts': len(layout.solids()),
