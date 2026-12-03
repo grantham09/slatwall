@@ -1,0 +1,247 @@
+"""Upright magnetic money clip with a TPU 95A flexure (millimetres).
+
+Both rigid jaws print upright, facing each other across a small release gap.
+The entire bottom section is TPU, with thin webs and embedded dovetail keys.
+Import the 3MF as one assembly; assign TPU 95A only to the named TPU part.
+The original magnetic_money_clip.py and wallet merge are unchanged.
+"""
+import argparse
+from copy import deepcopy
+from dataclasses import dataclass
+import json
+from pathlib import Path
+
+from build123d import (
+    Align, Bezier, Box, BuildLine, CenterArc, Color, Compound, Plane, Polygon,
+    Polyline, Pos, RectangleRounded, Rot, Mesher, export_step,
+    extrude, fillet, import_step, make_face,
+)
+
+import magnetic_money_clip as original
+
+
+# Reuse the existing 10 x 5 x 2 mm pockets, 0.8 mm backing and flush snap caps.
+WIDTH = original.WIDTH
+PLATE_THICKNESS = original.PLATE_THICKNESS
+TIP_HEIGHT = original.TIP_X
+PRINT_GAP = 0.6
+FLEXURE_THICKNESS = 0.8  # Two nominal 0.4 mm extrusion widths, TPU 95A.
+FLEXURE_TOP = 8.0
+ANCHOR_BASE = 12.0
+ANCHOR_TOP = 15.6
+ANCHOR_CORE_THICKNESS = 1.8  # Leaves 0.8 mm rigid skins on both faces.
+ANCHOR_NECK_WIDTH = 3.2
+ANCHOR_HEAD_WIDTH = 6.0
+ANCHOR_CENTRES = (-13.5, -4.5, 4.5, 13.5)
+BED_BEVEL = 0.8
+BED_BEVEL_RUN = 0.6  # Less than the rise, leaving room for a curved support slope.
+
+# Local X (jaw length) -> world Z; local Y -> world X; local Z -> world Y.
+UPRIGHT = Rot(0, 0, -90) * Rot(0, -90, 0)
+
+
+@dataclass
+class ClipParts:
+    fixed: object
+    moving: object
+    tpu: object
+
+    @property
+    def rigid(self):
+        return Compound([self.fixed, self.moving])
+
+    @property
+    def assembly(self):
+        return Compound([self.fixed, self.moving, self.tpu])
+
+
+def plate_location(moving=False, gap=PRINT_GAP):
+    if moving:
+        return Pos(0, gap+PLATE_THICKNESS, 0) * Rot(0, 0, 180) * UPRIGHT
+    return Pos(0, -PLATE_THICKNESS, 0) * UPRIGHT
+
+
+def make_rigid_plate(*, moving=False):
+    """Retain the original magnet-bearing plate, without either pin hinge."""
+    start = original.BODY_START_X
+    jaw = Pos((start+TIP_HEIGHT)/2, 0, 0) * extrude(
+        RectangleRounded(TIP_HEIGHT-start, WIDTH, original.CORNER_RADIUS),
+        amount=PLATE_THICKNESS)
+    rims = [e for e in jaw.edges() if e.bounding_box().size.Z < 1e-6]
+    jaw = fillet(rims, original.PLATE_EDGE_RADIUS)
+    # Everything below the rigid plate belongs to the TPU bottom section.
+    keep = Pos(ANCHOR_BASE, -WIDTH, -1) * Box(
+        TIP_HEIGHT-ANCHOR_BASE+1, 2*WIDTH, PLATE_THICKNESS+2,
+        align=(Align.MIN, Align.MIN, Align.MIN))
+    jaw = original.cut_magnet_pockets(jaw & keep, money_side=True)
+    return original.add_finger_recesses(jaw) if moving else jaw
+
+
+def make_anchor_keys(y):
+    """Embedded TPU heads are wider than their necks and enclosed by rigid skins.
+
+    Keys grow at 45 degrees. Both materials are printed together, so the TPU
+    supports the rigid socket roofs; there are no unsupported empty sockets.
+    """
+    keys = []
+    half_neck, half_head = ANCHOR_NECK_WIDTH/2, ANCHOR_HEAD_WIDTH/2
+    flare_start = ANCHOR_BASE+0.8
+    flare_top = flare_start+half_head-half_neck
+    for x in ANCHOR_CENTRES:
+        outline = Polygon(
+            (x-half_neck, ANCHOR_BASE), (x+half_neck, ANCHOR_BASE),
+            (x+half_neck, flare_start), (x+half_head, flare_top),
+            (x+half_head, ANCHOR_TOP), (x-half_head, ANCHOR_TOP),
+            (x-half_head, flare_top), (x-half_neck, flare_start), align=None)
+        keys.append(Pos(0, y+ANCHOR_CORE_THICKNESS/2, 0) * extrude(
+            Plane.XZ * outline, amount=ANCHOR_CORE_THICKNESS))
+    return Compound(children=keys)
+
+
+def make_tpu_bottom(gap=PRINT_GAP):
+    """One continuous, support-conscious U with thin vertical bending webs.
+
+    The flat sole contacts the bed across the full width. Its curved bevels
+    grow no faster than 45 degrees, unlike a circular U balanced on a point.
+    The inner bend is round; both webs flare gradually into full-thickness
+    attachment roots, so the magnet pockets can remain rigid.
+    """
+    centre = gap/2
+    radius = (PLATE_THICKNESS+gap)/2
+    outer, inner = radius+FLEXURE_THICKNESS/2, radius-FLEXURE_THICKNESS/2
+    bend_z = outer
+    left, right = centre-outer, centre+outer
+    with BuildLine() as boundary:
+        Bezier((left, BED_BEVEL), (left, BED_BEVEL_RUN),
+               (left+BED_BEVEL_RUN/2, BED_BEVEL_RUN/2), (left+BED_BEVEL_RUN, 0))
+        Polyline((left+BED_BEVEL_RUN, 0), (right-BED_BEVEL_RUN, 0))
+        Bezier((right-BED_BEVEL_RUN, 0), (right-BED_BEVEL_RUN/2, BED_BEVEL_RUN/2),
+               (right, BED_BEVEL_RUN), (right, BED_BEVEL))
+        Polyline((right, BED_BEVEL), (right, FLEXURE_TOP),
+                 (gap+PLATE_THICKNESS, ANCHOR_BASE), (gap, ANCHOR_BASE),
+                 (centre+inner, FLEXURE_TOP), (centre+inner, bend_z))
+        CenterArc((centre, bend_z), inner, 0, -180)
+        Polyline((centre-inner, bend_z), (centre-inner, FLEXURE_TOP),
+                 (0, ANCHOR_BASE), (-PLATE_THICKNESS, ANCHOR_BASE),
+                 (left, FLEXURE_TOP), (left, BED_BEVEL))
+    section = make_face(boundary.edges())
+    # Section X/Y are world Y/Z, extruded across world X.
+    bottom = Pos(-WIDTH/2, 0, 0) * Rot(0, 0, 90) * Rot(90, 0, 0) * extrude(
+        section, amount=WIDTH)
+    return bottom
+
+
+def make_clip(gap=PRINT_GAP):
+    if gap < 0.4:
+        raise ValueError('Keep at least 0.4 mm between upright jaws for printing')
+    first_pocket = min(x for x, _ in original.MAGNET_CENTRES) - sum(original.CAP_SEAT_SIZE)/2
+    if ANCHOR_TOP+0.4 > first_pocket:
+        raise ValueError('TPU anchors need clearance below the first magnet seats')
+    if ANCHOR_CORE_THICKNESS > PLATE_THICKNESS-1.6+1e-9:
+        raise ValueError('Anchor sockets must retain at least 0.8 mm rigid face skins')
+    fixed_keys = make_anchor_keys(-PLATE_THICKNESS/2)
+    moving_keys = make_anchor_keys(gap+PLATE_THICKNESS/2)
+    fixed = plate_location(gap=gap) * make_rigid_plate()
+    moving = plate_location(True, gap) * make_rigid_plate(moving=True)
+    fixed = (fixed-fixed_keys).solids()[0]
+    moving = (moving-moving_keys).solids()[0]
+    tpu = make_tpu_bottom(gap).fuse(*fixed_keys.solids(), *moving_keys.solids())
+    for shape, name, color in (
+        (fixed, 'PLA - wallet-side magnet plate', (0.25, 0.50, 0.75)),
+        (moving, 'PLA - closing magnet plate', (0.90, 0.65, 0.20)),
+        (tpu, 'TPU 95A - flexible bottom and captured anchors', (0.35, 0.75, 0.50)),
+    ):
+        if not shape.is_valid or len(shape.solids()) != 1:
+            raise ValueError(f'{name}: expected one valid solid')
+        shape.label, shape.color = name, Color(*color)
+    return ClipParts(fixed, moving, tpu)
+
+
+def make_caps_print_layout():
+    cap = original.make_magnet_cap()
+    caps = []
+    for i in range(2*len(original.MAGNET_CENTRES)):
+        item = Pos(WIDTH/2+15+14*(i % 4), 24*(i//4)-36, 0) * Rot(0, 0, 90) * cap
+        item.label = f'PLA - magnet cap {i+1:02d}'
+        item.color = Color(0.90, 0.65, 0.20)
+        caps.append(item)
+    return Compound(children=caps)
+
+
+def make_closed_assembly(parts, gap=PRINT_GAP):
+    """Inspection assembly; retains the printing gap, with caps installed."""
+    cap = original.make_magnet_cap()
+    caps = []
+    for x, y in original.MAGNET_CENTRES:
+        fitted = original.magnet_loading_location(True) * Pos(x, y, 0) * cap
+        caps.extend([plate_location(gap=gap)*fitted, plate_location(True, gap)*fitted])
+    return Compound(children=[deepcopy(s) for s in (parts.fixed, parts.moving, parts.tpu, *caps)])
+
+
+def export_design(output):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    parts = make_clip()
+    caps = make_caps_print_layout()
+    # Assembly parenting is mutable in build123d; copies keep later inspection
+    # assemblies from detaching parts from the printing assembly.
+    layout = Compound(children=[deepcopy(s) for s in (parts.fixed, parts.moving, parts.tpu, *caps)])
+    for name, shape in (('rigid_plates', parts.rigid), ('tpu_bottom', parts.tpu), ('caps', caps)):
+        # Mesher welds coincident CAD seam vertices and drops collapsed pole
+        # triangles, keeping the inherited fingertip bowls watertight in STL.
+        material_mesh = Mesher()
+        material_mesh.add_shape(shape, linear_deflection=.01)
+        material_mesh.write(output/f'mixed_filament_money_clip_{name}.stl')
+    export_step(layout, output/'mixed_filament_money_clip_print.step')
+    export_step(make_closed_assembly(parts), output/'mixed_filament_money_clip_closed.step')
+    mesher = Mesher()
+    mesher.add_shape([parts.fixed, parts.moving, parts.tpu, *caps], linear_deflection=.01)
+    # A single build item preserves all parts' common coordinates as an assembly.
+    iterator = mesher.model.GetBuildItems()
+    items = []
+    while iterator.MoveNext():
+        items.append(iterator.GetCurrent())
+    for item in items:
+        mesher.model.RemoveBuildItem(item)
+    assembly = mesher.model.AddComponentsObject()
+    assembly.SetName('Mixed filament money clip - assign materials by part')
+    for mesh in mesher.meshes:
+        assembly.AddComponent(mesh, mesher.wrapper.GetIdentityTransform())
+    mesher.model.AddBuildItem(assembly, mesher.wrapper.GetIdentityTransform())
+    mesher.write(output/'mixed_filament_money_clip_print.3mf')
+    report = {
+        'materials': {'rigid_plates_and_caps': 'PLA', 'flexible_bottom': 'TPU 95A'},
+        'print_gap_mm': PRINT_GAP, 'flexure_web_thickness_mm': FLEXURE_THICKNESS,
+        'plate_thickness_mm': PLATE_THICKNESS,
+        'rigid_anchor_face_skins_mm': round((PLATE_THICKNESS-ANCHOR_CORE_THICKNESS)/2, 6),
+        'magnet_count': 2*len(original.MAGNET_CENTRES), 'magnet_size_mm': [10, 5, 2],
+        'assembly_parts': len(layout.solids()),
+        'notes': ['Both jaws print upright in closed orientation with a release gap.',
+                  'Loose PLA caps print flange-down beside the upright clip.',
+                  'Assign the named TPU part in the slicer; colors do not assign extruders.',
+                  'Do not auto-arrange the two plates and TPU bottom separately.',
+                  'Flexibility, fatigue and material interfaces require a physical trial.'],
+    }
+    (output/'mixed_filament_money_clip_report.json').write_text(json.dumps(report, indent=2)+'\n')
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=Path('output/mixed_filament'))
+    parser.add_argument('--view', action='store_true')
+    parser.add_argument('--view-state', choices=('print', 'closed'), default='print')
+    args = parser.parse_args(argv)
+    report = export_design(args.output)
+    print(json.dumps(report, indent=2))
+    if args.view:
+        try:
+            from ocp_vscode import show
+        except ImportError:
+            parser.exit(1, 'Exports saved. Viewing requires: python -m pip install ocp-vscode\n')
+        show(import_step(args.output/f'mixed_filament_money_clip_{args.view_state}.step'),
+             names=[f'Mixed filament clip - {args.view_state}'])
+
+
+if __name__ == '__main__':
+    main()

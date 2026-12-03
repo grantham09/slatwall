@@ -268,3 +268,54 @@ removing the previous projecting lips while retaining a flat bed-contact
 land. Their widths follow the barrel radii rather than protruding beyond them.
 
 ![Hinge ends before and after rounding](docs/hinge_end_rounding.png)
+
+## Mixed-filament clip with TPU 95A bottom
+
+[mixed_filament_money_clip.py](mixed_filament_money_clip.py) is a separate
+variant of the magnetic clip. It replaces both pin hinges and the short root
+link with one continuous **TPU 95A bottom section**. Both magnet plates remain
+rigid PLA, **3.4 mm thick**, with the same sixteen 10 × 5 × 2 mm magnets,
+0.8 mm backing and individual flush 0.4 mm snap covers.
+
+![Upright rigid plates with TPU 95A bottom](docs/mixed_filament_money_clip.png)
+
+The two jaws **print upright, facing each other in the closed orientation**.
+A **0.6 mm gap** keeps their facing surfaces apart during printing; printing
+them touching would fuse the rigid faces. Thin **0.8 mm TPU webs** run up
+to Z=8 mm and flare into full-thickness roots at Z=12 mm. The curved inner
+bend and flat sole replace the projecting barrels. Curved lower bevels and
+gradual root tapers limit outward growth to 45 degrees or less. The lower
+section is all TPU; the magnet-bearing portion stays rigid so its snap seats
+hold their shape. Loose covers still print flange-down beside the clip.
+
+Four embedded dovetail keys attach each rigid plate to the TPU. Their heads
+are 6 mm wide, necks 3.2 mm wide and cores 1.8 mm thick. Rigid skins 0.8 mm
+thick enclose both faces of every key. The anchors end at Z=15.6 mm, below
+the first magnet seats. These keys resist sliding and peeling without relying
+solely on adhesion between PLA and TPU; both materials support each other
+at the interface during the same print.
+
+The ready-to-slice assembly is
+[models/mixed_filament_money_clip_print.3mf](models/mixed_filament_money_clip_print.3mf).
+Import it as **one assembly with separate parts**. Assign the named
+**TPU 95A - flexible bottom and captured anchors** part to TPU 95A; assign
+both plates and all sixteen caps to PLA. Colors and material names do not
+automatically select printer extruders. Keep the two plates and flexible
+bottom in their saved relative positions. Separate aligned material STLs
+are also provided in `models/` for slicers that need them.
+
+```sh
+python mixed_filament_money_clip.py
+python mixed_filament_money_clip.py --view
+python mixed_filament_money_clip.py --view --view-state closed
+# Mesh validation uses the existing requirements-wallet.txt dependencies.
+python -m unittest discover -s tests -p test_mixed_filament_money_clip.py -v
+```
+
+Exports go to `output/mixed_filament/`: one assembly 3MF, printing and
+assembled inspection STEPs, separate rigid/TPU/cap STLs, and a parameter
+report. The `closed` view installs the caps and retains the 0.6 mm print gap;
+it does not simulate TPU deformation. The model is a starting point for
+TPU 95A: flexibility, repeated bending, material interfaces and magnet
+retention still need a physical trial. This variant does not alter the
+original pin-hinge design or the existing wallet merge.
