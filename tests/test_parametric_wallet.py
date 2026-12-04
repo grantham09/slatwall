@@ -1,0 +1,184 @@
+"""Native wallet capacity, card fan, complete lifter travel and both clip mounts."""
+from contextlib import redirect_stdout
+from dataclasses import replace
+from io import StringIO
+from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+from build123d import Align, Box, Pos
+import numpy as np
+import trimesh
+
+import parametric_wallet as wallet
+
+
+def volume_common(a, b):
+    common = a & b
+    if isinstance(common, list):
+        return sum(s.volume for s in common)
+    return common.volume if common else 0
+
+
+class NativeWalletTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plain = {n: wallet.make_wallet(wallet.WalletParameters(card_count=n)) for n in range(3, 10)}
+        cls.clips = {(n, style): wallet.make_wallet(wallet.WalletParameters(card_count=n), style)
+                     for n in (3, 6, 9) for style in ('hinged', 'mixed')}
+
+    def test_card_count_validation(self):
+        for n in (0, 2, 10, 3.5, True):
+            with self.assertRaises(ValueError):
+                wallet.WalletParameters(card_count=n)
+
+    def test_every_capacity_has_one_case_and_a_captive_bed_supported_lifter(self):
+        for n, build in self.plain.items():
+            with self.subTest(cards=n):
+                p = build.parameters
+                self.assertAlmostEqual(p.card_back_y-p.card_front_y, n*p.card_thickness)
+                for shape in build.parts:
+                    self.assertTrue(shape.is_valid)
+                    self.assertEqual(len(shape.solids()), 1)
+                    self.assertAlmostEqual(shape.bounding_box().min.Z, 0, places=5)
+                for a, b in combinations(build.parts, 2):
+                    self.assertLess(abs(volume_common(a, b)), 1e-6)
+                bed = Pos(0, 0, 0)*Box(150, 150, .05,
+                            align=(Align.CENTER, Align.CENTER, Align.MIN))
+                self.assertGreater(volume_common(build.lifter, bed), 1)
+                self.assertAlmostEqual(build.case.bounding_box().size.Z, p.height, places=5)
+
+    def test_all_card_counts_clear_the_case_through_button_travel(self):
+        for n, build in self.plain.items():
+            p = build.parameters
+            for fraction in (0, .2, .4, .6, .8, 1):
+                with self.subTest(cards=n, fraction=fraction):
+                    lifted = wallet.lift_location(p, fraction*p.travel_degrees)*build.lifter
+                    self.assertLess(abs(volume_common(build.case, lifted)), 1e-6)
+
+    def test_fewer_cards_have_larger_steps_with_same_overall_spread(self):
+        gaps, spans = [], []
+        for n in range(3, 10):
+            p = self.plain[n].parameters
+            values = wallet.card_lifts(p, p.travel_degrees)
+            self.assertEqual(len(values), n)
+            self.assertTrue(all(a > b for a, b in zip(values, values[1:])))
+            self.assertGreater(min(values)-p.top_recess, 5)
+            spans.append(values[0]-values[-1])
+            gaps.append((values[0]-values[-1])/(n-1))
+            np.testing.assert_allclose(wallet.card_lifts(p, 0), np.zeros(n), atol=1e-8)
+        np.testing.assert_allclose(spans, np.full(7, spans[0]))
+        self.assertTrue(all(a > b for a, b in zip(gaps, gaps[1:])))
+        self.assertAlmostEqual(gaps[0]/gaps[-1], 4)
+
+    def test_real_cam_contacts_the_predicted_card_bottoms(self):
+        for n in (3, 9):
+            build = self.plain[n]
+            p = build.parameters
+            for angle in (0, p.travel_degrees):
+                moved = wallet.lift_location(p, angle)*build.lifter
+                for i, lift in enumerate(wallet.card_lifts(p, angle)):
+                    # Independently slice the solid at each card's centre.
+                    slab = Pos(-50, p.card_front_y+(i+.5)*p.card_thickness-.05, -2)*Box(
+                        100, .1, 150, align=(Align.MIN, Align.MIN, Align.MIN))
+                    section = moved & slab
+                    self.assertAlmostEqual(section.bounding_box().max.Z, p.card_rest_z+lift, places=5)
+
+    def test_optional_retention_can_be_removed_for_exact_card_fit(self):
+        p = replace(wallet.WalletParameters(card_count=9), retention_interference=0, depth_spring=False)
+        case = wallet.make_case(p)
+        for angle in (0, p.travel_degrees):
+            for card in wallet.make_cards(p, angle):
+                self.assertLess(abs(volume_common(case, card)), 1e-6)
+
+    def test_standard_stock_still_fans_when_seated_against_the_back(self):
+        # Nominal 0.76 mm ID-1 cards are thinner than the default 0.8 mm
+        # cam pitch. Their highest support must still be the intended step.
+        actual_thickness = .76
+        for n in (3, 6, 9):
+            build = self.plain[n]
+            p = build.parameters
+            moved = wallet.lift_location(p, p.travel_degrees)*build.lifter
+            front = p.back_inner_y-n*actual_thickness
+            for i, lift in enumerate(wallet.card_lifts(p, p.travel_degrees)):
+                slab = Pos(-50, front+i*actual_thickness+.01, -2)*Box(
+                    100, actual_thickness-.02, 150,
+                    align=(Align.MIN, Align.MIN, Align.MIN))
+                self.assertAlmostEqual((moved & slab).bounding_box().max.Z,
+                                       p.card_rest_z+lift, places=5)
+
+    def test_both_clips_mount_at_the_parameterized_back_without_entering_cards(self):
+        for (n, style), build in self.clips.items():
+            with self.subTest(cards=n, clip=style):
+                p = build.parameters
+                self.assertEqual(len(build.parts), 21)
+                self.assertEqual(len(build.caps), 16)
+                self.assertEqual(sum(s.label.startswith('TPU') for s in build.parts), int(style == 'mixed'))
+                for shape in build.parts:
+                    self.assertTrue(shape.is_valid)
+                    self.assertEqual(len(shape.solids()), 1)
+                for other in [build.lifter, build.supports, *build.extras]:
+                    self.assertLess(abs(volume_common(build.case, other)), 1e-6)
+                self.assertLess(abs(volume_common(*build.extras)), 1e-6)
+                for angle in (0, p.travel_degrees/2, p.travel_degrees):
+                    self.assertLess(abs(volume_common(build.case,
+                        wallet.lift_location(p, angle)*build.lifter)), 1e-6)
+                # The rear .8 mm backing is inside the closed pocket footprint;
+                # magnet recesses end before the card-facing back plane.
+                for x in (-10, 0, 10):
+                    probe = Pos(x, p.back_inner_y+.4, 30)*Box(.4, .6, .4)
+                    self.assertAlmostEqual(volume_common(build.case, probe), probe.volume, places=5)
+
+
+class NativeExportTests(unittest.TestCase):
+    def test_actual_3mf_meshes_keep_labels_materials_and_positions(self):
+        with TemporaryDirectory() as directory:
+            for style in ('none', 'hinged', 'mixed'):
+                output = Path(directory)/style
+                _, report = wallet.export_design(wallet.WalletParameters(card_count=6), style, output)
+                with ZipFile(output/'wallet_print.3mf') as archive:
+                    root = ET.fromstring(archive.read('3D/3dmodel.model'))
+                ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
+                objects = root.findall('m:resources/m:object', ns)
+                meshes = [o for o in objects if o.find('m:mesh', ns) is not None]
+                self.assertEqual(len(meshes), 3 if style == 'none' else 21)
+                self.assertTrue(all(o.get('name') for o in meshes))
+                self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes), int(style == 'mixed'))
+                self.assertEqual(len(root.findall('m:build/m:item', ns)), 1)
+                for obj in meshes:
+                    vertices = [[float(v.get(k)) for k in ('x', 'y', 'z')]
+                                for v in obj.findall('m:mesh/m:vertices/m:vertex', ns)]
+                    triangles = [[int(v.get(k)) for k in ('v1', 'v2', 'v3')]
+                                 for v in obj.findall('m:mesh/m:triangles/m:triangle', ns)]
+                    mesh = trimesh.Trimesh(vertices=vertices, faces=triangles)
+                    self.assertTrue(mesh.is_watertight, obj.get('name'))
+                    self.assertGreater(mesh.volume, 0)
+                    expected_z = wallet.mixed.ANCHOR_BASE if (style == 'mixed' and
+                        obj.get('name') == 'PLA - Mixed money clip closing plate') else 0
+                    self.assertAlmostEqual(mesh.bounds[0, 2], expected_z, places=4)
+                pla = trimesh.load_mesh(output/'wallet_pla.stl')
+                self.assertTrue(pla.is_watertight)
+                self.assertEqual(len(pla.split(repair=False)), len(meshes)-int(style == 'mixed'))
+                self.assertEqual(report['card_count'], 6)
+
+    def test_view_uses_the_selected_exported_step(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            wallet.export_design(wallet.WalletParameters(), 'none', output)
+            for state in ('print', 'raised'):
+                show = Mock()
+                with patch.dict('sys.modules', {'ocp_vscode': SimpleNamespace(show=show)}), \
+                     patch.object(wallet, 'export_design', return_value=(None, {})), \
+                     redirect_stdout(StringIO()):
+                    wallet.main(['--output', str(output), '--view', '--view-state', state])
+                show.assert_called_once()
+                self.assertGreater(show.call_args.args[0].volume, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

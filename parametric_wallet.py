@@ -1,0 +1,503 @@
+"""Native build123d card wallet with an internal fan lifter and optional money clip.
+
+No imported wallet STL is used. X is card width, Y is wallet thickness, and
+Z is up. The thumb button runs in a curved slot on the front (-Y); either
+existing money clip mounts on the back (+Y). Dimensions are millimetres.
+"""
+import argparse
+from copy import deepcopy
+from dataclasses import dataclass, field
+from math import atan2, cos, degrees, radians, sin
+from pathlib import Path
+import json
+
+from build123d import (
+    Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
+    Mesher, Plane, Polygon, Polyline, Pos, RectangleRounded, Rot, Shape,
+    export_step, extrude, fillet, import_step, make_face,
+)
+
+import magnetic_money_clip as hinged
+import mixed_filament_money_clip as mixed
+
+
+@dataclass(frozen=True)
+class WalletParameters:
+    card_count: int = 6
+    card_width: float = 53.98
+    card_height: float = 85.60
+    card_thickness: float = 0.80  # Adjustable pitch; nominal ID-1 card stock is about 0.76.
+    width_clearance: float = 1.0
+    axial_clearance: float = 0.30
+    front_wall: float = 1.6
+    back_wall: float = 2.4
+    side_wall: float = 2.0
+    floor_thickness: float = 1.6
+    corner_radius: float = 3.0
+    card_rest_z: float = 10.0
+    top_recess: float = 1.6
+    pivot_x: float = 21.0
+    pivot_z: float = 3.6
+    hub_radius: float = 3.6
+    pin_diameter: float = 2.4
+    radial_clearance: float = 0.30
+    travel_degrees: float = 55.0
+    longest_toe_x: float = -23.0
+    shortest_toe_x: float = 5.0
+    button_x: float = -13.0
+    button_z: float = 8.0
+    button_width: float = 8.0
+    button_height: float = 5.0
+    button_thickness: float = 1.2
+    button_stem_diameter: float = 2.4
+    retention_interference: float = 0.20
+    retention_beam_thickness: float = 0.8
+    retention_beam_height: float = 8.0
+    retention_top_z: float = 46.0
+    depth_spring: bool = True
+    depth_spring_width: float = 8.0
+    depth_spring_projection: float = 1.1
+    support_gap: float = 0.2
+
+    def __post_init__(self):
+        if isinstance(self.card_count, bool) or not isinstance(self.card_count, int) or not 3 <= self.card_count <= 9:
+            raise ValueError('card_count must be an integer from 3 through 9')
+        if self.card_thickness < .7:
+            raise ValueError('Use at least 0.7 mm pitch for the printed stepped lifter')
+        if self.retention_interference < 0 or self.retention_interference > .4:
+            raise ValueError('retention_interference must be between 0 and 0.4 mm')
+        if not 1 <= self.travel_degrees <= 55:
+            raise ValueError('travel_degrees must be between 1 and 55 degrees')
+        if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
+            raise ValueError('Toe positions must run from the longest lever to the shortest, before the pivot')
+        if min(self.front_wall, self.back_wall, self.side_wall, self.floor_thickness) <= 0:
+            raise ValueError('Wall and floor dimensions must be positive')
+        if (abs(self.longest_toe_x) >= self.card_width/2
+                or self.pivot_x+self.hub_radius+self.radial_clearance >= self.inner_width/2):
+            raise ValueError('The card cavity must contain the lifter and its pivot clearance')
+        if self.button_z+self.button_stem_diameter/2 > self.card_rest_z:
+            raise ValueError('The thumb-button stem must stay below the resting cards')
+
+    @property
+    def inner_width(self):
+        return self.card_width+self.width_clearance
+
+    @property
+    def outer_width(self):
+        return self.inner_width+2*self.side_wall
+
+    @property
+    def card_front_y(self):
+        return self.front_wall+self.axial_clearance
+
+    @property
+    def card_back_y(self):
+        return self.card_front_y+self.card_count*self.card_thickness
+
+    @property
+    def back_inner_y(self):
+        return self.card_back_y+self.axial_clearance
+
+    @property
+    def back_outer_y(self):
+        return self.back_inner_y+self.back_wall
+
+    @property
+    def height(self):
+        return self.card_rest_z+self.card_height+self.top_recess
+
+    @property
+    def button_radius(self):
+        return ((self.button_x-self.pivot_x)**2+(self.button_z-self.pivot_z)**2)**.5
+
+    @property
+    def button_home_angle(self):
+        return degrees(atan2(self.button_z-self.pivot_z, self.button_x-self.pivot_x))
+
+    def toe_x(self, index):
+        return self.longest_toe_x+(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
+
+
+@dataclass
+class WalletBuild:
+    parameters: WalletParameters
+    case: Shape
+    lifter: Shape
+    supports: Shape
+    extras: list[Shape] = field(default_factory=list)
+    caps: list[Shape] = field(default_factory=list)
+    clip_style: str = 'none'
+
+    @property
+    def parts(self):
+        return [self.case, self.lifter, self.supports, *self.extras, *self.caps]
+
+    def inspection(self, angle=None, cards=False):
+        p = self.parameters
+        angle = p.travel_degrees if angle is None else angle
+        pieces = [self.case, lift_location(p, angle)*self.lifter, *self.extras]
+        if cards:
+            pieces.extend(make_cards(p, angle))
+        return Compound(children=[deepcopy(s) for s in pieces])
+
+
+def lift_location(p, angle):
+    return Pos(p.pivot_x, 0, p.pivot_z)*Rot(0, angle, 0)*Pos(-p.pivot_x, 0, -p.pivot_z)
+
+
+def y_extrude(profile, front_y, depth):
+    """Extrude an X/Z sketch toward -Y, ending at front_y."""
+    return Pos(0, front_y+depth, 0)*extrude(Plane.XZ*profile, amount=depth, dir=(0, -1, 0))
+
+
+def y_cylinder(x, y, z, radius, length):
+    return Pos(x, 0, z)*y_extrude(Circle(radius), y, length)
+
+
+def make_button_slot(p):
+    r, half = p.button_radius, p.button_stem_diameter/2+p.radial_clearance
+    first, last = p.button_home_angle-p.travel_degrees, p.button_home_angle
+    def point(radius, angle):
+        a = radians(angle)
+        return (p.pivot_x+radius*cos(a), p.pivot_z+radius*sin(a))
+    with BuildLine() as outline:
+        CenterArc((p.pivot_x, p.pivot_z), r+half, first, last-first)
+        Polyline(point(r+half, last), point(r-half, last))
+        CenterArc((p.pivot_x, p.pivot_z), r-half, last, first-last)
+        Polyline(point(r-half, first), point(r+half, first))
+    slot = y_extrude(make_face(outline.edges()), -.1, p.front_wall+.2)
+    for angle in (first, last):
+        x, z = point(r, angle)
+        slot = slot.fuse(y_cylinder(x, -.1, z, half, p.front_wall+.2))
+    return slot
+
+
+def add_retention_beams(case, p):
+    """Two short PLA spring tongues grip the card edges across the whole stack."""
+    if p.retention_interference == 0:
+        return case
+    top, bottom = p.retention_top_z, p.retention_top_z-p.retention_beam_height
+    beam, gap, outside_skin = p.retention_beam_thickness, .4, .8
+    if p.side_wall < beam+gap+outside_skin-1e-6:
+        raise ValueError('Side walls must allow a 0.8 mm beam, 0.4 mm flex gap and 0.8 mm outer skin')
+    projection = (p.width_clearance+p.retention_interference)/2
+    for sign in (-1, 1):
+        x = sign*p.inner_width/2
+        cut_min_x = x if sign == 1 else x-beam-gap
+        recess = Pos(cut_min_x, p.front_wall, bottom)*Box(
+            beam+gap, p.back_inner_y-p.front_wall, p.retention_beam_height+.6,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        case = case-recess
+        min_x = x if sign == 1 else x-beam
+        tongue = Pos(min_x, p.card_front_y, bottom-.2)*Box(
+            beam, p.card_back_y-p.card_front_y, p.retention_beam_height+.2,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        bump = Polygon((x, top-3), (x-sign*projection, top-1.5),
+                       (x, top), align=None)
+        tongue = tongue.fuse(y_extrude(bump, p.card_front_y, p.card_back_y-p.card_front_y))
+        case = case.fuse(tongue)
+    return case
+
+
+def add_depth_spring(case, p):
+    """An internal tongue seats the stack against the rear card guide.
+
+    This keeps cards registered with the stepped cam despite normal stock
+    thickness variation. Its relief is inside the front wall, leaving the
+    outside face intact; a sloping tip guides cards during insertion.
+    """
+    if not p.depth_spring:
+        return case
+    width, front, start = p.depth_spring_width, p.front_wall, 50.0
+    pocket = Pos(-width/2-.3, front-.4, start)*Box(
+        width+.6, .4, 16.6, align=(Align.MIN, Align.MIN, Align.MIN))
+    case = case-pocket
+    front_y = front+p.depth_spring_projection
+    back_y = front_y-.8
+    profile = Polygon((front-.4, start-.4), (front+.2, start-.4),
+                      (front_y, start+1.2), (front_y, start+13),
+                      (front_y-.4, start+16), (back_y, start+16),
+                      (back_y, start+13), (back_y, start+1.2), align=None)
+    beam = Pos(-width/2, 0, 0)*Rot(0, 0, 90)*Rot(90, 0, 0)*extrude(
+        profile, amount=width, dir=(0, 0, 1))
+    return case.fuse(beam)
+
+
+def make_case(p):
+    outer = RectangleRounded(p.outer_width, p.height, p.corner_radius)
+    case = Pos(0, 0, p.height/2)*y_extrude(outer, 0, p.back_outer_y)
+    cavity = Pos(-p.inner_width/2, p.front_wall, p.floor_thickness)*Box(
+        p.inner_width, p.back_inner_y-p.front_wall, p.height,
+        align=(Align.MIN, Align.MIN, Align.MIN))
+    case = case-cavity-make_button_slot(p)
+    # Open the floor around the moving comb. Its bottom prints directly on
+    # the bed, rather than starting with a long unsupported internal arm.
+    for i in range(p.card_count):
+        x, y = p.toe_x(i), p.card_front_y+i*p.card_thickness
+        foot_clearance = Pos(x-p.radial_clearance, y-p.axial_clearance, -.1)*Box(
+            p.pivot_x-x+2*p.radial_clearance,
+            p.card_thickness+2*p.axial_clearance, p.floor_thickness+.2,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        case = case-foot_clearance
+    case = case-y_cylinder(p.pivot_x, p.front_wall, p.pivot_z,
+                          p.hub_radius+p.radial_clearance, p.back_inner_y-p.front_wall)
+    case = add_depth_spring(add_retention_beams(case, p), p)
+    axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
+                      p.back_inner_y+p.back_wall/2-p.front_wall/2)
+    case = case.fuse(axle)
+    case.label, case.color = 'PLA - Native parametric wallet case', Color(.43, .61, .75)
+    return case
+
+
+def make_lifter(p):
+    cam = y_cylinder(p.pivot_x, p.card_front_y, p.pivot_z,
+                      p.hub_radius, p.card_back_y-p.card_front_y)
+    for i in range(p.card_count):
+        x = p.toe_x(i)
+        finger = Pos(x, p.card_front_y+i*p.card_thickness, 0)*Box(
+            p.pivot_x-x, p.card_thickness, p.card_rest_z,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        cam = cam.fuse(finger)
+    land = Pos(p.pivot_x-1.2, p.card_front_y, 0)*Box(
+        2.4, p.card_back_y-p.card_front_y, .6,
+        align=(Align.MIN, Align.MIN, Align.MIN))
+    cam = cam.fuse(land)-y_cylinder(p.pivot_x, p.card_front_y-.1, p.pivot_z,
+                                  p.pin_diameter/2+p.radial_clearance,
+                                  p.card_back_y-p.card_front_y+.2)
+    stem = y_cylinder(p.button_x, -p.axial_clearance, p.button_z,
+                      p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.2)
+    button = Pos(p.button_x, 0, p.button_z)*y_extrude(
+        RectangleRounded(p.button_width, p.button_height, p.button_height/2-.1),
+        -p.axial_clearance-p.button_thickness, p.button_thickness)
+    cam = cam.fuse(stem, button)
+    cam.label, cam.color = 'PLA - Internal staggered lifter and thumb button', Color(.90, .65, .20)
+    return cam
+
+
+def make_button_supports(p):
+    top = p.button_z-p.button_height/2-p.support_gap
+    foot = Pos(p.button_x-5, -2.9, 0)*Box(10, 2.4, .4,
+                        align=(Align.MIN, Align.MIN, Align.MIN))
+    posts = [Pos(p.button_x+x-.4, -1.3, .4)*Box(.8, .8, top-.4,
+                        align=(Align.MIN, Align.MIN, Align.MIN)) for x in (-1, 1)]
+    supports = foot.fuse(*posts)
+    supports.label = 'PLA - Remove thumb-button printing stand after cooling'
+    supports.color = Color(.65, .65, .65)
+    return supports
+
+
+def card_lifts(p, angle):
+    a = radians(angle)
+    return [p.pivot_z+(p.pivot_x-p.toe_x(i))*sin(a)
+            +(p.card_rest_z-p.pivot_z)*cos(a)-p.card_rest_z
+            for i in range(p.card_count)]
+
+
+def make_cards(p, angle=0):
+    cards = []
+    for i, lift in enumerate(card_lifts(p, angle)):
+        card = Pos(-p.card_width/2, p.card_front_y+p.axial_clearance+i*p.card_thickness,
+                   p.card_rest_z+lift)*Box(p.card_width, p.card_thickness-.04,
+                                         p.card_height, align=(Align.MIN, Align.MIN, Align.MIN))
+        card.label, card.color = f'Inspection only - card {i+1}', Color(.8, .8, .85)
+        cards.append(card)
+    return cards
+
+
+def make_wallet(p=WalletParameters(), clip_style='none'):
+    if clip_style not in ('none', 'hinged', 'mixed'):
+        raise ValueError('clip_style must be none, hinged or mixed')
+    result = WalletBuild(p, make_case(p), make_lifter(p), make_button_supports(p), clip_style=clip_style)
+    if clip_style != 'none':
+        attach_clip(result)
+    def named_solid(shape):
+        if not shape.is_valid or len(shape.solids()) != 1:
+            raise ValueError(f'{shape.label}: expected one valid solid')
+        solid = shape.solids()[0]
+        solid.label, solid.color = shape.label, shape.color
+        return solid
+    result.case, result.lifter, result.supports = map(named_solid, (result.case, result.lifter, result.supports))
+    result.extras = list(map(named_solid, result.extras))
+    result.caps = list(map(named_solid, result.caps))
+    return result
+
+
+def attach_clip(wallet):
+    """Both clip mounts derive their position from the native card cavity."""
+    p, case = wallet.parameters, wallet.case
+    face_y = p.back_inner_y+hinged.PLATE_THICKNESS
+    if p.outer_width < hinged.WIDTH+2:
+        raise ValueError('Wallet must be wider than the money clip')
+    if p.height < hinged.TIP_X+hinged.PLATE_THICKNESS+2:
+        raise ValueError('Wallet is too short for the money clip')
+    if wallet.clip_style == 'hinged':
+        root, closing, fixed = hinged.make_clip(90)
+        mount = Pos(0, face_y, 0)*Rot(0, 0, 90)
+        fixed = mount*fixed
+        placement = (mount*hinged.main_hinge_location(-90)
+                     * Pos(0, 0, 2*hinged.PIVOT_Z)*Rot(180, 0, 0)
+                     * hinged.moving_body_location()*hinged.magnet_loading_location(True))
+        cavities = clip_cavities(placement)
+        b = fixed.bounding_box()
+        keep = Pos(b.min.X-1, p.back_inner_y, b.min.Z-1)*Box(
+            b.size.X+2, b.max.Y-p.back_inner_y+1, b.size.Z+2,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        fixed = blend_clip_edges(fixed & keep, cavities, p, face_y)
+        axis = Pos(0, face_y, hinged.PIVOT_Z)*Rot(0, 90, 0)*Cylinder(
+            hinged.KNUCKLE_RADIUS+.35, hinged.WIDTH+.7,
+            align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        foot = Pos(-hinged.WIDTH/2-.35, p.back_inner_y-.1, -.1)*Box(
+            hinged.WIDTH+.7, hinged.PLATE_THICKNESS+1.6, 1.3,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        case = (case-cavities-axis-foot).fuse(fixed)
+        wallet.extras = [mount*root, mount*closing]
+        for shape, name in zip(wallet.extras, ('Root link', 'Closing plate')):
+            shape.label, shape.color = f'PLA - Hinged money clip {name}', Color(.90, .65, .20)
+    else:
+        parts = mixed.make_clip()
+        mount = Pos(0, face_y, 0)
+        fixed, moving = mount*parts.fixed, mount*parts.moving
+        placement = mount*mixed.plate_location()*hinged.magnet_loading_location(True)
+        cavities = clip_cavities(placement)
+        fixed = blend_clip_edges(fixed, cavities, p, face_y)
+        back, clearance, ramp = p.back_inner_y+.8, .35, .6
+        front = face_y+mixed.PRINT_GAP+mixed.PLATE_THICKNESS+1
+        profile = Polygon((back+clearance, 0), (front, 0),
+                          (front, mixed.ANCHOR_TOP+1), (back, mixed.ANCHOR_TOP+1),
+                          (back, mixed.ANCHOR_BASE),
+                          (back+clearance, mixed.ANCHOR_BASE-ramp), align=None)
+        mask = (Pos(-mixed.WIDTH/2-1, 0, 0)*Rot(0, 0, 90)*Rot(90, 0, 0)
+                * extrude(profile, amount=mixed.WIDTH+2, dir=(0, 0, 1)))
+        tpu = (mount*parts.tpu) & mask
+        relief = Pos(-mixed.WIDTH/2-clearance, back, -.1)*Box(
+            mixed.WIDTH+2*clearance, front-back, mixed.ANCHOR_BASE+.1,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        case = (case-cavities-relief-tpu).fuse(fixed)
+        moving.label, moving.color = 'PLA - Mixed money clip closing plate', Color(.90, .65, .20)
+        tpu.label, tpu.color = 'TPU 95A - Mixed money clip flexure and anchors', Color(.31, .71, .45)
+        wallet.extras = [moving, tpu]
+    case.label, case.color = f'PLA - Native wallet with {wallet.clip_style} money clip', Color(.43, .61, .75)
+    wallet.case = case
+    caps = mixed.make_caps_print_layout()
+    offset = max(0, p.outer_width/2+3-caps.bounding_box().min.X)
+    wallet.caps = [Pos(offset, 0, 0)*cap for cap in caps]
+    for i, cap in enumerate(wallet.caps):
+        cap.label, cap.color = f'PLA - Money clip magnet cap {i+1:02d}', Color(.90, .65, .20)
+
+
+def clip_cavities(placement):
+    cutters = []
+    for x, y in hinged.MAGNET_CENTRES:
+        for size, start, depth in (
+            (hinged.MAGNET_POCKET_SIZE, -.1, hinged.MAGNET_POCKET_DEPTH+.1),
+            (hinged.CAP_SEAT_SIZE, -.1, hinged.CAP_SEAT_DEPTH+.1),
+            (hinged.CAP_GROOVE_SIZE, hinged.CAP_GROOVE_BOTTOM,
+             hinged.CAP_GROOVE_TOP-hinged.CAP_GROOVE_BOTTOM),
+        ):
+            cutters.append(placement*Pos(x, y, start)*hinged.pocket_prism(size, depth))
+    return Compound(cutters)
+
+
+def blend_clip_edges(fixed, cavities, p, face_y):
+    """Blend fixed rims into the case in CAD, preserving the cap-seat collars."""
+    bounds, pockets = fixed.bounding_box(), cavities.bounding_box()
+    if face_y <= p.back_outer_y:
+        return fixed
+
+    def profile(edge, width, sign=1):
+        inner, back = edge-sign*width, p.back_outer_y
+        with BuildLine() as curve:
+            Bezier((inner, face_y), (inner+sign*width/3, face_y),
+                   (edge-sign*width/3, back), (edge, back))
+            Polyline((edge, back), (edge+sign, back),
+                     (edge+sign, face_y+1), (inner, face_y+1), (inner, face_y))
+        return make_face(curve.edges())
+
+    for edge, pocket, sign in ((bounds.min.X, pockets.min.X, -1),
+                               (bounds.max.X, pockets.max.X, 1)):
+        width = min(.7, max(0, sign*(edge-pocket)-.35))
+        if width:
+            cutter = Pos(0, 0, bounds.min.Z-1)*extrude(
+                profile(edge, width, sign), amount=bounds.size.Z+2, dir=(0, 0, 1))
+            fixed = fixed-cutter
+    width = min(1.5, max(0, bounds.max.Z-pockets.max.Z-.35))
+    if width:
+        cutter = Pos(bounds.max.X+1, 0, 0)*Rot(0, -90, 0)*extrude(
+            profile(bounds.max.Z, width), amount=bounds.size.X+2, dir=(0, 0, 1))
+        fixed = fixed-cutter
+    return fixed
+
+
+def export_design(p, clip_style, output):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    wallet = make_wallet(p, clip_style)
+    layout = Compound(children=[deepcopy(s) for s in wallet.parts])
+    export_step(layout, output/'wallet_print.step')
+    export_step(wallet.inspection(cards=True), output/'wallet_raised.step')
+    mesher = Mesher()
+    mesher.add_shape(wallet.parts, linear_deflection=.01)
+    iterator, items = mesher.model.GetBuildItems(), []
+    while iterator.MoveNext():
+        items.append(iterator.GetCurrent())
+    for item in items:
+        mesher.model.RemoveBuildItem(item)
+    assembly = mesher.model.AddComponentsObject()
+    assembly.SetName(f'Native wallet - {p.card_count} cards - {clip_style} clip')
+    for mesh in mesher.meshes:
+        assembly.AddComponent(mesh, mesher.wrapper.GetIdentityTransform())
+    mesher.model.AddBuildItem(assembly, mesher.wrapper.GetIdentityTransform())
+    mesher.write(output/'wallet_print.3mf')
+    for material, shapes in (
+        ('pla', [s for s in wallet.parts if not s.label.startswith('TPU')]),
+        ('tpu', [s for s in wallet.parts if s.label.startswith('TPU')]),
+    ):
+        if shapes:
+            material_mesh = Mesher()
+            material_mesh.add_shape(shapes, linear_deflection=.01)
+            material_mesh.write(output/f'wallet_{material}.stl')
+    for i, shape in enumerate(wallet.parts):
+        one = Mesher()
+        one.add_shape(shape, linear_deflection=.01)
+        one.write(output/f'part_{i:02d}.stl')
+    report = {'card_count': p.card_count, 'clip': clip_style, 'card_pitch_mm': p.card_thickness,
+              'case_width_mm': p.outer_width, 'case_height_mm': p.height,
+              'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
+              'money_face_y_mm': p.back_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
+              'lifter_travel_degrees': p.travel_degrees,
+              'card_lifts_mm': card_lifts(p, p.travel_degrees),
+              'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[0]
+                                      -card_lifts(p, p.travel_degrees)[-1])/(p.card_count-1),
+              'parts': [s.label for s in wallet.parts],
+              'notes': ['Native build123d geometry; no wallet STL is imported.',
+                        'Remove the separate stand beneath the external thumb button after printing.',
+                        'Slide the button along the arc to raise cards; return it before inserting them.',
+                        'Card retention, print clearances and mechanism durability require a physical trial.']}
+    (output/'wallet_report.json').write_text(json.dumps(report, indent=2)+'\n')
+    return wallet, report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cards', type=int, choices=range(3, 10), default=6)
+    parser.add_argument('--card-thickness', type=float, default=.8,
+                        help='Pitch for each card in mm; default 0.8, adjust for your actual cards')
+    parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--view', action='store_true')
+    parser.add_argument('--view-state', choices=('print', 'raised'), default='print')
+    args = parser.parse_args(argv)
+    output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{args.clip}'
+    _, report = export_design(WalletParameters(card_count=args.cards, card_thickness=args.card_thickness),
+                              args.clip, output)
+    print(json.dumps(report, indent=2))
+    if args.view:
+        try:
+            from ocp_vscode import show
+        except ImportError:
+            parser.exit(1, 'Exports saved. Viewing requires: python -m pip install ocp-vscode\n')
+        show(import_step(output/f'wallet_{args.view_state}.step'), names=[f'Native wallet - {args.view_state}'])
+
+
+if __name__ == '__main__':
+    main()

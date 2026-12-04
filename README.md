@@ -385,3 +385,96 @@ mechanism, card-space/backing preservation, free magnet seats, anchor bridges,
 bend clearance and sampled outward movement of the rigid plate. Those
 samples do not establish the real TPU motion, fatigue life or printing
 reliability; the assembled wallet still needs a physical trial.
+
+## Native parametric wallet, 3–9 cards
+
+[parametric_wallet.py](parametric_wallet.py) builds a new wallet entirely in
+**build123d**, including the case, captive lifter, pivot and thumb button.
+It does not import the Cascade STL. Set `WalletParameters(card_count=3)`
+through `card_count=9`, or use `--cards` on the command line.
+
+The lifter is inside the case. A small, rounded button projects 1.5 mm from
+the front and travels along a narrow **arc slot**, following the sketch.
+
+![Native wallet arc slot and thumb button](docs/parametric_wallet_front.png)
+
+The rocker has one step per card across the stack. The overall lift spread
+stays constant as capacity changes, so fewer cards have a larger stagger:
+
+| Cards | Case depth, excluding button/clip | Stagger between adjacent raised cards |
+| --- | --- | --- |
+| 3 | 7.0 mm | 11.5 mm |
+| 6 | 9.4 mm | 4.6 mm |
+| 9 | 11.8 mm | 2.9 mm |
+
+Defaults fit nominal **53.98 × 85.6 mm ID-1 cards**, with **0.8 mm pitch**
+per card. The case is about **59 × 97.2 mm** in width and height. Adjust
+`card_thickness` or `--card-thickness` to suit your actual cards. Side spring
+tongues retain the stack, and a hidden front spring seats it against the
+back guide so ordinary 0.76 mm card stock still engages the intended steps.
+`retention_interference` adjusts grip; set it to zero to disable the side
+grips. Set `depth_spring=False` in `WalletParameters` to disable the front
+alignment spring. Both spring contacts intentionally deflect when loaded.
+
+The thumb button rotates the internal cam through 55 degrees. At full
+travel, cards rise about 10.4–33.3 mm. Slide the button back down the arc
+before inserting cards. The mechanism is manually returned; there is no
+automatic return spring.
+
+![Six cards raised at staggered heights](docs/parametric_wallet_raised.png)
+
+The rear mount follows the card chamber depth, and supports both existing
+money clips without fixed Cascade dimensions:
+
+- `--clip none`: wallet and card lifter.
+- `--clip hinged`: existing captive-pin money clip, with the fixed plate
+  recessed into the back. The wallet prints upright and the moving clip
+  pieces print flat, as in the original clip.
+- `--clip mixed`: existing PLA/TPU 95A clip, with both jaws upright and a
+  0.6 mm release gap. Buried TPU anchors and PLA bridges are preserved.
+
+Both clip options retain the sixteen 10 × 5 × 2 mm magnets and flush covers.
+Their fixed plate edges blend into the case, with 0.8 mm backing behind the
+magnet chambers. Mounting locations derive from `back_inner_y`; changing
+card count moves the entire clip to the new back wall.
+
+![Native wallet with mixed-filament clip](docs/parametric_wallet_mixed.png)
+
+```sh
+python -m pip install -r requirements.txt
+python parametric_wallet.py --cards 6
+python parametric_wallet.py --cards 3 --clip hinged
+python parametric_wallet.py --cards 9 --clip mixed
+python parametric_wallet.py --cards 6 --card-thickness 0.76 --clip mixed
+python parametric_wallet.py --cards 6 --view
+python parametric_wallet.py --cards 6 --view --view-state raised
+# Exported-mesh tests also use trimesh from requirements-wallet.txt.
+python -m unittest discover -s tests -p test_parametric_wallet.py -v
+```
+
+Six-card examples ready to import as one assembly:
+
+- [Wallet without a clip](models/parametric_wallet_6_cards_none.3mf)
+- [Wallet with the hinged clip](models/parametric_wallet_6_cards_hinged.3mf)
+- [Wallet with the mixed-filament clip](models/parametric_wallet_6_cards_mixed.3mf)
+
+Exports go to `output/parametric_wallet/<count>_cards_<clip>/`. They include
+`wallet_print.3mf`, aligned `wallet_pla.stl` and optional `wallet_tpu.stl`,
+`wallet_print.step`, an inspection-only `wallet_raised.step` with dummy
+cards, individual part STLs and `wallet_report.json`. Import the printing
+3MF as one assembly and preserve its part positions. Assign the one named
+TPU flexure to TPU 95A in the mixed version; everything else is PLA.
+
+Print upright as exported. The internal rocker starts on the bed, and a
+**small removable stand under the thumb button** supports the projecting
+button during printing. Remove that stand after cooling and gently free
+the captive lifter. Keep slicer support and brim out of the pivot, cam
+clearances, arc slot and spring gaps. The horizontal pivot has short bridge
+spans that need inspection in the slicer.
+
+Checks cover all seven card capacities, the lifter's swept travel, actual
+cam contact heights, larger stagger for fewer cards, 0.76 mm stock seated
+against the rear guide, both clip mounts at 3/6/9 cards, and watertight
+named export parts. This is a new mechanical prototype: card grip, sliding
+force, pivot freedom, spring fatigue and print reliability need a physical
+trial before treating it as a finished wallet.
