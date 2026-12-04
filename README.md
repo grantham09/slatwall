@@ -527,6 +527,52 @@ the floor opening, reaching about 1.5 mm below the case during travel.
 
 ![Six cards raised at staggered heights](docs/parametric_wallet_raised.png)
 
+### Optional fixed Pebblebee card slot
+
+Set **`tracker_slot=True`** in `WalletParameters`, or pass **`--tracker-slot`**,
+to add a separate pocket behind the lifting cards. The **3–9 card count
+applies to the lifting cards**; the tracker is an additional card. The
+option is off by default.
+
+The tracker rests on a fixed ledge at the same height as the stowed cards.
+A **0.8 mm divider** (`tracker_divider`) separates it from the card lifter.
+Its own curved top catches retain it, and a rounded notch in the rear wall
+provides finger access for manual removal and charging. The tracker stays
+at its seated height when the button raises the other cards.
+
+![Fixed tracker pocket with the lifting cards raised](docs/parametric_wallet_tracker.png)
+
+The default **`tracker_thickness` is 1.78 mm** for the Pebblebee Card 5.
+Set `tracker_thickness` or
+`--tracker-thickness` for another tracker or your measured fit. The slot
+uses the regular card width, height and corner radius, with
+`axial_clearance` on each face (0.3 mm by default). The default pocket depth
+is **2.38 mm**. Added wallet depth is:
+
+`tracker_divider + tracker_thickness + 2 * axial_clearance`
+
+With the default dimensions this adds **3.18 mm**, taking the six-card case
+from 9.4 to **12.58 mm** deep, excluding the button and money clip. Width,
+height and the lifting-card chamber dimensions stay the same. The tracker
+is an inspection-only object in `wallet_raised.step`; printing exports
+contain the empty pocket. As with the lifting cards, `top_catches=False`
+disables its catches too.
+
+```sh
+uv run parametric_wallet.py --cards 6 --tracker-slot --tracker-thickness 1.78
+uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot
+uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed --tracker-slot --view --view-state raised
+uv run python -m unittest discover -s tests -p test_tracker_wallet.py -v
+```
+
+Six-card examples for the **1.78 mm Pebblebee Card 5**:
+
+- [Fixed tracker slot, without a clip](models/parametric_wallet_6_cards_none_tracker.3mf)
+- [Fixed tracker slot and hinged clip](models/parametric_wallet_6_cards_hinged_tracker.3mf)
+- [Fixed tracker slot and mixed-filament clip](models/parametric_wallet_6_cards_mixed_tracker.3mf)
+
+### Money clip and export options
+
 The rear mount follows the card chamber depth, and supports both existing
 money clips without fixed Cascade dimensions:
 
@@ -539,8 +585,10 @@ money clips without fixed Cascade dimensions:
 
 Both clip options retain the sixteen 10 × 5 × 2 mm magnets and flush covers.
 Their fixed plate edges blend into the case, with 0.8 mm backing behind the
-magnet chambers. Mounting locations derive from `back_inner_y`; changing
-card count moves the entire clip to the new back wall.
+magnet chambers. Mounting locations derive from `rear_wall_inner_y`, which
+equals `back_inner_y` when the tracker slot is off. With the tracker slot
+enabled, this plane moves behind the tracker pocket. Changing card count
+or tracker thickness moves the entire clip to the new back wall.
 
 ![Native wallet with mixed-filament clip](docs/parametric_wallet_mixed.png)
 
@@ -569,6 +617,10 @@ cards, individual part STLs and `wallet_report.json`. Import the printing
 3MF as one assembly and preserve its part positions. Assign the one named
 TPU flexure to TPU 95A in the mixed version; everything else is PLA.
 
+With `--tracker-slot`, default export directory names end in `_tracker`
+(for example, `output/parametric_wallet/6_cards_mixed_tracker/`). Existing
+exports without the option use their original directory names.
+
 Print upright as exported. The internal rocker starts on the bed. There
 is no modeled support under the thumb button; use slicer-generated support
 for the projecting button as needed. After cooling, gently free the
@@ -586,3 +638,8 @@ use rigid head positions to verify clearance; they do not simulate elastic
 bending. This is a new mechanical prototype: card retention, sliding force,
 pivot freedom, spring fatigue and print reliability need a physical trial
 before treating it as a finished wallet.
+
+Tracker checks cover a fixed floor and continuous divider, no contact with
+the moving lifter, stationary inspection positions, retention and removal
+clearance, different tracker thicknesses, both clip mounts, and inspection
+proxies being excluded from printing exports.

@@ -7,7 +7,7 @@ existing money clip mounts on the back (+Y). Dimensions are millimetres.
 import argparse
 from copy import deepcopy
 from dataclasses import dataclass, field
-from math import atan2, cos, degrees, radians, sin
+from math import atan2, cos, degrees, isfinite, radians, sin
 from pathlib import Path
 import json
 
@@ -57,12 +57,24 @@ class WalletParameters:
     catch_thickness: float = 0.8
     catch_length: float = 16.0
     catch_projection: float = 1.4
+    tracker_slot: bool = False
+    tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
+    tracker_divider: float = 0.8
 
     def __post_init__(self):
         if isinstance(self.card_count, bool) or not isinstance(self.card_count, int) or not 3 <= self.card_count <= 9:
             raise ValueError('card_count must be an integer from 3 through 9')
         if self.card_thickness < .7:
             raise ValueError('Use at least 0.7 mm pitch for the printed stepped lifter')
+        if not isinstance(self.tracker_slot, bool):
+            raise ValueError('tracker_slot must be True or False')
+        if self.tracker_slot:
+            if not isfinite(self.tracker_thickness) or self.tracker_thickness <= 0:
+                raise ValueError('tracker_thickness must be a positive finite measurement in mm')
+            if not isfinite(self.tracker_divider) or self.tracker_divider < .8:
+                raise ValueError('The fixed tracker divider must be at least 0.8 mm thick')
+            if self.axial_clearance <= 0:
+                raise ValueError('The tracker slot needs positive axial_clearance for fit and catch gaps')
         if not 0 < self.card_corner_radius < min(self.card_width, self.card_height)/2:
             raise ValueError('card_corner_radius must fit within the card dimensions')
         if self.top_catches:
@@ -112,7 +124,20 @@ class WalletParameters:
 
     @property
     def back_outer_y(self):
-        return self.back_inner_y+self.back_wall
+        return self.rear_wall_inner_y+self.back_wall
+
+    @property
+    def tracker_front_y(self):
+        return self.back_inner_y+self.tracker_divider
+
+    @property
+    def tracker_back_y(self):
+        return self.tracker_front_y+self.tracker_thickness+2*self.axial_clearance
+
+    @property
+    def rear_wall_inner_y(self):
+        """Inner face of the outer rear wall, behind either card compartment."""
+        return self.tracker_back_y if self.tracker_slot else self.back_inner_y
 
     @property
     def height(self):
@@ -162,6 +187,8 @@ class WalletBuild:
         pieces = [self.case, lift_location(p, angle)*self.lifter, *self.extras]
         if cards:
             pieces.extend(make_cards(p, angle))
+            if p.tracker_slot:
+                pieces.append(make_tracker_card(p))
         return Compound(children=[deepcopy(s) for s in pieces])
 
 
@@ -196,7 +223,7 @@ def make_button_slot(p):
     return slot
 
 
-def make_top_catch(p, sign):
+def make_top_catch(p, sign, front_y=None, back_y=None):
     """Curled PLA lip on a long side-wall tongue, spanning every card.
 
     The lower ramp opens the catch as the lifter raises the card corners;
@@ -219,21 +246,25 @@ def make_top_catch(p, sign):
         Bezier(point(outer, root+1.2), point(outer, root+.4),
                point(inner+p.side_wall, root+.4), point(inner+p.side_wall, root-.4))
         Polyline(point(inner+p.side_wall, root-.4), point(inner, root-.4))
-    return y_extrude(make_face(outline.edges()), p.card_front_y,
-                     p.card_back_y-p.card_front_y)
+    front_y = p.card_front_y if front_y is None else front_y
+    back_y = p.card_back_y if back_y is None else back_y
+    return y_extrude(make_face(outline.edges()), front_y, back_y-front_y)
 
 
-def add_top_catches(case, p):
+def add_top_catches(case, p, slot_front=None, slot_back=None):
     """Release the upper side walls so the catches can flex outward freely."""
     if not p.top_catches:
         return case
+    slot_front = p.front_wall if slot_front is None else slot_front
+    slot_back = p.back_inner_y if slot_back is None else slot_back
     for sign in (-1, 1):
         inner = p.inner_width/2
         x = inner-.05 if sign == 1 else -inner-p.side_wall-.1
-        release = Pos(x, p.front_wall, p.catch_base_z)*Box(
-            p.side_wall+.15, p.back_inner_y-p.front_wall, p.catch_length+.1,
+        release = Pos(x, slot_front, p.catch_base_z)*Box(
+            p.side_wall+.15, slot_back-slot_front, p.catch_length+.1,
             align=(Align.MIN, Align.MIN, Align.MIN))
-        case = (case-release).fuse(make_top_catch(p, sign))
+        case = (case-release).fuse(make_top_catch(p, sign,
+            slot_front+p.axial_clearance, slot_back-p.axial_clearance))
     return case
 
 
@@ -244,6 +275,16 @@ def make_case(p):
         p.inner_width, p.back_inner_y-p.front_wall, p.height,
         align=(Align.MIN, Align.MIN, Align.MIN))
     case = case-cavity-make_button_slot(p)
+    if p.tracker_slot:
+        # This pocket has its own solid ledge at the resting-card height.
+        # Its divider and floor isolate the tracker from the moving lifter.
+        pocket = Pos(-p.inner_width/2, p.tracker_front_y, p.card_rest_z)*Box(
+            p.inner_width, p.tracker_back_y-p.tracker_front_y, p.height,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        case = case-pocket
+        # Rear thumb access for manually removing the tracker to charge it.
+        case = case-y_cylinder(0, p.rear_wall_inner_y-.1, p.height,
+                              6, p.back_wall+.2)
     # Open the floor around the moving comb. Its bottom prints directly on
     # the bed, rather than starting with a long unsupported internal arm.
     for i in range(p.card_count):
@@ -256,8 +297,11 @@ def make_case(p):
     case = case-y_cylinder(p.pivot_x, p.front_wall, p.pivot_z,
                           p.hub_radius+p.radial_clearance, p.back_inner_y-p.front_wall)
     case = add_top_catches(case, p)
+    if p.tracker_slot:
+        case = add_top_catches(case, p, p.tracker_front_y, p.tracker_back_y)
+    pivot_wall = p.tracker_divider if p.tracker_slot else p.back_wall
     axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
-                      p.back_inner_y+p.back_wall/2-p.front_wall/2)
+                      p.back_inner_y+pivot_wall/2-p.front_wall/2)
     case = case.fuse(axle)
     case.label, case.color = 'PLA - Native parametric wallet case', Color(.43, .61, .75)
     return case
@@ -326,6 +370,17 @@ def make_cards(p, angle=0):
     return cards
 
 
+def make_tracker_card(p):
+    """Stationary inspection proxy; never part of the printing exports."""
+    if not p.tracker_slot:
+        return None
+    card = Pos(0, 0, p.card_rest_z+p.card_height/2)*y_extrude(
+        RectangleRounded(p.card_width, p.card_height, p.card_corner_radius),
+        p.tracker_front_y+p.axial_clearance, p.tracker_thickness)
+    card.label, card.color = 'Inspection only - Fixed Pebblebee card', Color(.68, .36, .67)
+    return card
+
+
 def make_wallet(p=WalletParameters(), clip_style='none'):
     if clip_style not in ('none', 'hinged', 'mixed'):
         raise ValueError('clip_style must be none, hinged or mixed')
@@ -347,7 +402,8 @@ def make_wallet(p=WalletParameters(), clip_style='none'):
 def attach_clip(wallet):
     """Both clip mounts derive their position from the native card cavity."""
     p, case = wallet.parameters, wallet.case
-    face_y = p.back_inner_y+hinged.PLATE_THICKNESS
+    rear = p.rear_wall_inner_y
+    face_y = rear+hinged.PLATE_THICKNESS
     if p.outer_width < hinged.WIDTH+2:
         raise ValueError('Wallet must be wider than the money clip')
     if p.height < hinged.TIP_X+hinged.PLATE_THICKNESS+2:
@@ -361,14 +417,14 @@ def attach_clip(wallet):
                      * hinged.moving_body_location()*hinged.magnet_loading_location(True))
         cavities = clip_cavities(placement)
         b = fixed.bounding_box()
-        keep = Pos(b.min.X-1, p.back_inner_y, b.min.Z-1)*Box(
-            b.size.X+2, b.max.Y-p.back_inner_y+1, b.size.Z+2,
+        keep = Pos(b.min.X-1, rear, b.min.Z-1)*Box(
+            b.size.X+2, b.max.Y-rear+1, b.size.Z+2,
             align=(Align.MIN, Align.MIN, Align.MIN))
         fixed = blend_clip_edges(fixed & keep, cavities, p, face_y)
         axis = Pos(0, face_y, hinged.PIVOT_Z)*Rot(0, 90, 0)*Cylinder(
             hinged.KNUCKLE_RADIUS+.35, hinged.WIDTH+.7,
             align=(Align.CENTER, Align.CENTER, Align.CENTER))
-        foot = Pos(-hinged.WIDTH/2-.35, p.back_inner_y-.1, -.1)*Box(
+        foot = Pos(-hinged.WIDTH/2-.35, rear-.1, -.1)*Box(
             hinged.WIDTH+.7, hinged.PLATE_THICKNESS+1.6, 1.3,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = (case-cavities-axis-foot).fuse(fixed)
@@ -382,7 +438,7 @@ def attach_clip(wallet):
         placement = mount*mixed.plate_location()*hinged.magnet_loading_location(True)
         cavities = clip_cavities(placement)
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
-        back, clearance, ramp = p.back_inner_y+.8, .35, .6
+        back, clearance, ramp = rear+.8, .35, .6
         front = face_y+mixed.PRINT_GAP+mixed.PLATE_THICKNESS+1
         profile = Polygon((back+clearance, 0), (front, 0),
                           (front, mixed.ANCHOR_TOP+1), (back, mixed.ANCHOR_TOP+1),
@@ -465,7 +521,8 @@ def export_design(p, clip_style, output):
     for item in items:
         mesher.model.RemoveBuildItem(item)
     assembly = mesher.model.AddComponentsObject()
-    assembly.SetName(f'Native wallet - {p.card_count} cards - {clip_style} clip')
+    tracker_label = ' + fixed tracker' if p.tracker_slot else ''
+    assembly.SetName(f'Native wallet - {p.card_count} cards - {clip_style} clip{tracker_label}')
     for mesh in mesher.meshes:
         assembly.AddComponent(mesh, mesher.wrapper.GetIdentityTransform())
     mesher.model.AddBuildItem(assembly, mesher.wrapper.GetIdentityTransform())
@@ -489,7 +546,15 @@ def export_design(p, clip_style, output):
     report = {'card_count': p.card_count, 'clip': clip_style, 'card_pitch_mm': p.card_thickness,
               'case_width_mm': p.outer_width, 'case_height_mm': p.height,
               'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
-              'money_face_y_mm': p.back_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
+              'rear_wall_inner_y_mm': p.rear_wall_inner_y,
+              'money_face_y_mm': p.rear_wall_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
+              'tracker_slot': {'enabled': p.tracker_slot,
+                               'card_thickness_mm': p.tracker_thickness if p.tracker_slot else None,
+                               'divider_thickness_mm': p.tracker_divider if p.tracker_slot else None,
+                               'clearance_per_face_mm': p.axial_clearance if p.tracker_slot else None,
+                               'added_depth_mm': p.rear_wall_inner_y-p.back_inner_y,
+                               'floor_z_mm': p.card_rest_z if p.tracker_slot else None,
+                               'moves_with_lifter': False},
               'lifter_travel_degrees': p.travel_degrees,
               'lifter_card_contact_radius_mm': p.lifter_end_radius,
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
@@ -518,13 +583,19 @@ def main(argv=None):
     parser.add_argument('--card-thickness', type=float, default=.8,
                         help='Pitch for each card in mm; default 0.8, adjust for your actual cards')
     parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
+    parser.add_argument('--tracker-slot', action='store_true',
+                        help='Add a stationary Pebblebee card pocket behind the lifting cards')
+    parser.add_argument('--tracker-thickness', type=float, default=1.78,
+                        help='Tracker thickness in mm; default 1.78 for Pebblebee Card 5')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--view', action='store_true')
     parser.add_argument('--view-state', choices=('print', 'raised'), default='print')
     args = parser.parse_args(argv)
-    output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{args.clip}'
-    _, report = export_design(WalletParameters(card_count=args.cards, card_thickness=args.card_thickness),
-                              args.clip, output)
+    suffix = '_tracker' if args.tracker_slot else ''
+    output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{args.clip}{suffix}'
+    _, report = export_design(WalletParameters(card_count=args.cards, card_thickness=args.card_thickness,
+                                              tracker_slot=args.tracker_slot,
+                                              tracker_thickness=args.tracker_thickness), args.clip, output)
     print(json.dumps(report, indent=2))
     if args.view:
         from cad_viewer import ViewerConnectionError, show_cad
