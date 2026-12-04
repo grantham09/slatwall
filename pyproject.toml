@@ -1,0 +1,20 @@
+[project]
+name = "slatwall"
+version = "0.1.0"
+description = "Parametric build123d mounting plates, wallets, and magnetic money clips"
+readme = "README.md"
+# This CAD toolchain's VTK 9.3.1 wheels support the selected Python 3.12 runtime.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "build123d==0.10.0",
+    "manifold3d==3.5.5",
+    "numpy>=2,<3",
+    "ocp-gordon==0.1.17",
+    "trimesh==4.12.2",
+]
+
+[project.optional-dependencies]
+viewer = ["ocp-vscode==4.3.0"]
+
+[tool.uv]
+package = false

@@ -17,7 +17,7 @@ except ImportError:
     build = None
 
 
-@unittest.skipIf(build is None, 'Install requirements-wallet.txt for mesh integration checks')
+@unittest.skipIf(build is None, 'Run uv sync for mesh integration checks')
 class WalletMergeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

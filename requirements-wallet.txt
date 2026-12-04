@@ -1,3 +1,4 @@
+# Legacy pip setup; uv sync includes the CAD and wallet dependencies.
 -r requirements.txt
 ocp_gordon==0.1.17
 trimesh==4.12.2

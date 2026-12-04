@@ -1,1 +1,2 @@
+# Legacy pip setup; prefer uv sync using pyproject.toml and uv.lock.
 build123d==0.10.0

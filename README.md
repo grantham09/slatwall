@@ -1,4 +1,33 @@
-# Parametric mounting plate
+# Parametric CAD models
+
+Build123d mounting plates, magnetic money clips, and parametric card wallets.
+Dependencies and Python environments are managed with [uv](https://docs.astral.sh/uv/).
+
+## Setup with uv
+
+```sh
+uv sync --locked
+uv run parametric_wallet.py --cards 6 --clip mixed
+uv run python -m unittest discover -s tests -v
+```
+
+The project uses Python 3.12 for the native CAD wheels, selected through
+`.python-version`. uv can download that interpreter if needed and creates
+the local `.venv` automatically.
+`pyproject.toml` declares the CAD and mesh dependencies; `uv.lock` pins their
+resolved versions. Run commands from the repository root.
+
+For viewing, install the OCP CAD Viewer extension in VS Code and include
+the optional Python bridge:
+
+```sh
+uv run --extra viewer parametric_wallet.py --cards 6 --view
+```
+
+Use `uv sync --extra viewer` to install that extra ahead of time. The
+requirements files remain available for older pip-based setup scripts.
+
+## Parametric mounting plate
 
 A build123d plate with a downward top hook, a rounded upward lower catch,
 and a release tab. All dimensions describe the part itself, in mm.
@@ -37,9 +66,9 @@ Bezier shoulders scale with that depth and `snap_peak`.
 ## Run and export
 
 ```sh
-python -m pip install -r requirements.txt
-python slatwall_plate.py
-python -m unittest discover -s tests -v
+uv sync
+uv run slatwall_plate.py
+uv run python -m unittest discover -s tests -v
 ```
 
 Exports `output/slatwall_plate.step` and `.stl`.
@@ -49,11 +78,11 @@ Exports `output/slatwall_plate.step` and `.stl`.
 Install the OCP CAD Viewer extension in VS Code and its Python bridge:
 
 ```sh
-python -m pip install ocp-vscode
+uv sync --extra viewer
 ```
 
-Run `view_plate.py`. Its `PlateParameters(...)` call lists all editable
-parameters. The viewer is optional for export and tests.
+Run `uv run --extra viewer view_plate.py`. Its `PlateParameters(...)` call
+lists all editable parameters. The viewer is optional for export and tests.
 
 ## Combine with another model
 
@@ -87,10 +116,10 @@ release force, fatigue, load capacity, or compatibility with a particular wall.
 ## Articulated magnetic money clip
 
 ```sh
-python magnetic_money_clip.py
-python magnetic_money_clip.py --view
-python magnetic_money_clip.py --view --view-state closed
-python magnetic_money_clip.py --view --view-state cash
+uv run magnetic_money_clip.py
+uv run --extra viewer magnetic_money_clip.py --view
+uv run --extra viewer magnetic_money_clip.py --view --view-state closed
+uv run --extra viewer magnetic_money_clip.py --view --view-state cash
 ```
 
 Viewing requires `ocp-vscode` and the VS Code OCP CAD Viewer extension.
@@ -226,14 +255,14 @@ material inside the card mechanism, clip hinges, or snap grooves.
 To regenerate or test the merge:
 
 ```sh
-python -m pip install -r requirements-wallet.txt
-python merge_wallet_clip.py
-python merge_wallet_clip.py --view
-python merge_wallet_clip.py --view --view-state closed
-python -m unittest discover -s tests -p test_wallet_merge.py -v
+uv sync
+uv run merge_wallet_clip.py
+uv run --extra viewer merge_wallet_clip.py --view
+uv run --extra viewer merge_wallet_clip.py --view --view-state closed
+uv run python -m unittest discover -s tests -p test_wallet_merge.py -v
 ```
 
-Viewing requires `ocp-vscode` (`python -m pip install ocp-vscode`) and the
+Viewing requires `ocp-vscode` (`uv sync --extra viewer`) and the
 VS Code OCP CAD Viewer extension. `--view` rebuilds and displays the exported
 print STL; `--view --view-state closed` displays the closed inspection STL.
 The viewer loads a mesh reference, so it shows the actual exported result
@@ -241,7 +270,7 @@ without converting every triangle to an editable CAD face.
 
 This is a measured fit for this exact source STL. The script checks its hash
 and dimensions; a different wallet version requires new measurements.
-The extra mesh dependencies are separate from the standalone CAD requirements.
+The uv project includes the mesh dependencies used by both wallet mergers.
 Mesh booleans join only the fixed clip to the shell. Micron-scale collapsed
 facets at the fingertip bowl poles are cleaned during STL tessellation;
 no holes are filled and no mechanism geometry is repaired or altered.
@@ -317,11 +346,11 @@ bottom in their saved relative positions. Separate aligned material STLs
 are also provided in `models/` for slicers that need them.
 
 ```sh
-python mixed_filament_money_clip.py
-python mixed_filament_money_clip.py --view
-python mixed_filament_money_clip.py --view --view-state closed
-# Mesh validation uses the existing requirements-wallet.txt dependencies.
-python -m unittest discover -s tests -p test_mixed_filament_money_clip.py -v
+uv run mixed_filament_money_clip.py
+uv run --extra viewer mixed_filament_money_clip.py --view
+uv run --extra viewer mixed_filament_money_clip.py --view --view-state closed
+# CAD and mesh validation dependencies are installed by uv sync.
+uv run python -m unittest discover -s tests -p test_mixed_filament_money_clip.py -v
 ```
 
 Exports go to `output/mixed_filament/`: one assembly 3MF, printing and
@@ -369,11 +398,11 @@ Regenerate or inspect the actual exported meshes with
 [merge_wallet_mixed_clip.py](merge_wallet_mixed_clip.py):
 
 ```sh
-python -m pip install -r requirements-wallet.txt
-python merge_wallet_mixed_clip.py
-python merge_wallet_mixed_clip.py --view
-python merge_wallet_mixed_clip.py --view --view-state closed
-python -m unittest discover -s tests -p 'test_*mixed*.py' -v
+uv sync
+uv run merge_wallet_mixed_clip.py
+uv run --extra viewer merge_wallet_mixed_clip.py --view
+uv run --extra viewer merge_wallet_mixed_clip.py --view --view-state closed
+uv run python -m unittest discover -s tests -p 'test_*mixed*.py' -v
 ```
 
 Outputs in `output/wallet_mixed_merge/` include the 3MF, material STLs,
@@ -441,15 +470,15 @@ card count moves the entire clip to the new back wall.
 ![Native wallet with mixed-filament clip](docs/parametric_wallet_mixed.png)
 
 ```sh
-python -m pip install -r requirements.txt
-python parametric_wallet.py --cards 6
-python parametric_wallet.py --cards 3 --clip hinged
-python parametric_wallet.py --cards 9 --clip mixed
-python parametric_wallet.py --cards 6 --card-thickness 0.76 --clip mixed
-python parametric_wallet.py --cards 6 --view
-python parametric_wallet.py --cards 6 --view --view-state raised
-# Exported-mesh tests also use trimesh from requirements-wallet.txt.
-python -m unittest discover -s tests -p test_parametric_wallet.py -v
+uv sync
+uv run parametric_wallet.py --cards 6
+uv run parametric_wallet.py --cards 3 --clip hinged
+uv run parametric_wallet.py --cards 9 --clip mixed
+uv run parametric_wallet.py --cards 6 --card-thickness 0.76 --clip mixed
+uv run --extra viewer parametric_wallet.py --cards 6 --view
+uv run --extra viewer parametric_wallet.py --cards 6 --view --view-state raised
+# Exported-mesh test dependencies are included in the project.
+uv run python -m unittest discover -s tests -p test_parametric_wallet.py -v
 ```
 
 Six-card examples ready to import as one assembly:

@@ -1,7 +1,7 @@
 """Magnetic money clip with a captive print-in-place hinge (millimetres).
 
-Run: .venv/bin/python magnetic_money_clip.py
-View exported STEP in VS Code OCP CAD Viewer: python magnetic_money_clip.py --view
+Run: uv run magnetic_money_clip.py
+View exported STEP: uv run --extra viewer magnetic_money_clip.py --view
 Print output/money_clip_print_in_place.stl as oriented, with no supports
 inside the hinge. One jaw lies flat and the wallet-side jaw stands upright
 at 90 degrees, ready to join an upright wallet. The hinge axis is horizontal.
@@ -449,7 +449,7 @@ def main():
             from ocp_vscode import show
         except ImportError:
             parser.exit(1, 'Exports saved. Viewing requires ocp-vscode: '
-                        'python -m pip install ocp-vscode\n')
+                        'uv run --extra viewer magnetic_money_clip.py --view\n')
         from build123d import import_step
         filename = {'closed': 'money_clip_closed.step',
                     'cash': 'money_clip_cash.step',

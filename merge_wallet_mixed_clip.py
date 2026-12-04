@@ -1,6 +1,6 @@
 """Merge the upright PLA/TPU clip into the lever-free side of the Cascade V3 wallet.
 
-Run with requirements-wallet.txt. The 3MF retains separate named PLA and TPU
+Run with uv run merge_wallet_mixed_clip.py. The 3MF retains named PLA and TPU
 parts in one assembly for material assignment on the Flashforge Creator 5.
 """
 import argparse
@@ -264,7 +264,8 @@ def main(argv=None):
         try:
             from ocp_vscode import show
         except ImportError:
-            parser.exit(1, 'Exports saved. Viewing requires: python -m pip install ocp-vscode\n')
+            parser.exit(1, 'Exports saved. View with: '
+                        'uv run --extra viewer merge_wallet_mixed_clip.py --view\n')
         pla_name = 'closed_pla' if args.view_state == 'closed' else 'pla'
         pla = import_stl(args.output/f'cascade_wallet_mixed_{pla_name}.stl')
         tpu = import_stl(args.output/'cascade_wallet_mixed_tpu.stl')

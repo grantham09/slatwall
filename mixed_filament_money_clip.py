@@ -253,7 +253,8 @@ def main(argv=None):
         try:
             from ocp_vscode import show
         except ImportError:
-            parser.exit(1, 'Exports saved. Viewing requires: python -m pip install ocp-vscode\n')
+            parser.exit(1, 'Exports saved. View with: '
+                        'uv run --extra viewer mixed_filament_money_clip.py --view\n')
         show(import_step(args.output/f'mixed_filament_money_clip_{args.view_state}.step'),
              names=[f'Mixed filament clip - {args.view_state}'])
 

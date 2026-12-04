@@ -1,4 +1,4 @@
-"""Run in VS Code with OCP CAD Viewer and ocp-vscode installed."""
+"""Run with uv run --extra viewer view_plate.py and the OCP CAD Viewer extension."""
 from ocp_vscode import show
 from slatwall_plate import PlateParameters, make_plate
 

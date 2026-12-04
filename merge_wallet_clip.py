@@ -308,8 +308,8 @@ def main(argv=None):
             from ocp_vscode import show
         except ImportError:
             parser.exit(1, 'Exports saved. Viewing requires ocp-vscode and the VS Code '
-                        'OCP CAD Viewer extension. Install the bridge with: '
-                        'python -m pip install ocp-vscode\n')
+                        'OCP CAD Viewer extension. Run: '
+                        'uv run --extra viewer merge_wallet_clip.py --view\n')
         filename = ('cascade_wallet_clip_closed_preview.stl' if args.view_state == 'closed'
                     else 'cascade_wallet_with_clip_print.stl')
         # STL reference import preserves the exported mesh and avoids creating
