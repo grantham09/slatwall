@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from build123d import Align, Box, Mesher, Pos
+from build123d import Align, Box, Mesher, Pos, RectangleRounded
 import numpy as np
 import trimesh
 
@@ -131,16 +131,34 @@ class NativeWalletTests(unittest.TestCase):
                         (p.card_front_y+p.card_back_y)/2, p.catch_base_z/2+8)*Box(
                             .3, n*p.card_thickness, p.catch_base_z-20)
                     self.assertLess(abs(volume_common(build.case, lower_edge)), 1e-6)
-                    beam = Pos(sign*(p.inner_width/2+p.catch_thickness/2),
+                    beam = Pos(sign*(p.outer_width/2-p.catch_thickness/2),
                         (p.card_front_y+p.card_back_y)/2, p.catch_base_z+6)*Box(
                             p.catch_thickness, n*p.card_thickness-.1, .2)
                     self.assertAlmostEqual(volume_common(build.case, beam), beam.volume, places=5)
                     # Both face walls are separated from the moving arm.
                     for y in (p.front_wall+p.axial_clearance/2,
                               p.card_back_y+p.axial_clearance/2):
-                        gap = Pos(sign*(p.inner_width/2+.3), y, p.height-6)*Box(
+                        gap = Pos(sign*(p.outer_width/2-p.catch_thickness/2), y, p.height-6)*Box(
                             .4, p.axial_clearance-.04, 5)
                         self.assertLess(abs(volume_common(build.case, gap)), 1e-6)
+
+    def test_catches_follow_the_wallet_outline_and_have_flush_outer_faces(self):
+        parameters = [build.parameters for build in self.plain.values()]
+        parameters.append(replace(parameters[0], corner_radius=4, side_wall=2.4))
+        for p in parameters:
+            with self.subTest(cards=p.card_count, radius=p.corner_radius, wall=p.side_wall):
+                envelope = Pos(0, 0, p.height/2)*wallet.y_extrude(
+                    RectangleRounded(p.outer_width, p.height, p.corner_radius), 0, p.back_outer_y)
+                for sign in (-1, 1):
+                    catch = wallet.make_top_catch(p, sign)
+                    outside = catch-envelope
+                    self.assertLess(abs(outside.volume if outside else 0), 1e-6)
+                    # Test the arm, away from its root: the outer skin must
+                    # reach the side-wall plane rather than being recessed.
+                    skin = Pos(sign*(p.outer_width/2-.05),
+                        (p.card_front_y+p.card_back_y)/2, p.catch_base_z+6)*Box(
+                            .08, p.card_count*p.card_thickness-.1, .2)
+                    self.assertAlmostEqual(volume_common(catch, skin), skin.volume, places=5)
 
     def test_top_lips_catch_card_corners_and_have_room_to_open(self):
         for n in (3, 6, 9):
@@ -156,7 +174,8 @@ class NativeWalletTests(unittest.TestCase):
                     # The lips intercept a card being lifted out.
                     self.assertGreater(volume_common(case, Pos(0, 0, 2)*card), .1)
                 for sign, catch in zip((-1, 1), catches):
-                    head = catch & (Pos(0, 0, p.height-3.9)*Box(100, 50, 10,
+                    head = catch & (Pos(0, 0, p.catch_ramp_start_z+.1)*Box(
+                                      100, 50, p.height-p.catch_ramp_start_z+1,
                                       align=(Align.CENTER, Align.CENTER, Align.MIN)))
                     for fraction in (0, .5, 1):
                         opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head

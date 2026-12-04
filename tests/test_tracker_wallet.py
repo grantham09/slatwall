@@ -9,7 +9,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from build123d import Align, Box, Pos
+from build123d import Align, Box, Pos, RectangleRounded
 import trimesh
 
 import parametric_wallet as wallet
@@ -106,7 +106,8 @@ class TrackerGeometryTests(unittest.TestCase):
                                        p.tracker_back_y-p.axial_clearance) for sign in (-1, 1)]
         body = build.case.cut(*catches)
         for sign, catch in zip((-1, 1), catches):
-            head = catch & (Pos(0, 0, p.height-3.9)*Box(100, 50, 10,
+            head = catch & (Pos(0, 0, p.catch_ramp_start_z+.1)*Box(
+                               100, 50, p.height-p.catch_ramp_start_z+1,
                                align=(Align.CENTER, Align.CENTER, Align.MIN)))
             for fraction in (0, .5, 1):
                 opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head
@@ -114,6 +115,23 @@ class TrackerGeometryTests(unittest.TestCase):
             opened = Pos(sign*p.catch_clearance_travel, 0, 0)*head
             for lift in (0, 2, 10, 40, 90):
                 self.assertLess(abs(common_volume(opened, Pos(0, 0, lift)*tracker)), 1e-6)
+
+    def test_tracker_catches_are_flush_with_the_same_outer_wallet_profile(self):
+        for n in (3, 6, 9):
+            build = self.plain[n]
+            p = build.parameters
+            envelope = Pos(0, 0, p.height/2)*wallet.y_extrude(
+                RectangleRounded(p.outer_width, p.height, p.corner_radius), 0, p.back_outer_y)
+            for sign in (-1, 1):
+                with self.subTest(cards=n, side=sign):
+                    catch = wallet.make_top_catch(p, sign, p.tracker_front_y+p.axial_clearance,
+                                                  p.tracker_back_y-p.axial_clearance)
+                    outside = catch-envelope
+                    self.assertLess(abs(outside.volume if outside else 0), 1e-6)
+                    skin = Pos(sign*(p.outer_width/2-.05),
+                        (p.tracker_front_y+p.tracker_back_y)/2, p.catch_base_z+6)*Box(
+                            .08, p.tracker_thickness-.1, .2)
+                    self.assertAlmostEqual(common_volume(build.case, skin), skin.volume, places=5)
 
     def test_measured_tracker_thickness_changes_only_the_fixed_compartment(self):
         for thickness in (2.0, 3.6):

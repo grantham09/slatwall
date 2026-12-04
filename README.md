@@ -493,14 +493,19 @@ cards have the nominal **3.18 mm corner radius** (`card_corner_radius`).
 
 Two **curved catches at the top corners** retain the cards, following the
 style of the supplied Cascade wallet. Each is integral with the PLA case:
-a **16 mm long arm with a 0.8 mm wall** leads to a rounded lip projecting
+a **18 mm long arm with a 0.8 mm wall** leads to a rounded lip projecting
 **1.4 mm** into the mouth. Open slots separate the arms from the front and
 back walls so they can flex outward. Their roots blend into the side walls.
+The outside faces sit **flush with the side walls**, and their tops follow
+the wallet's rounded corner profile. This also applies to the tracker
+compartment's catches. The arms are slightly longer to preserve room for
+flexing below the wider retaining heads. The modeled rest position is
+flush; the arms flex outward while cards pass.
 The lower curved ramp opens the catches when the lifter raises the cards;
 the upper curve guides cards back in. The side walls below the catches are
 clear of the previous mid-height grippers.
 
-![Curved flexible catches at the wallet mouth](docs/parametric_wallet_catches.png)
+![Flush flexible catches at the wallet mouth](docs/parametric_wallet_catches.png)
 
 `catch_length`, `catch_thickness` and `catch_projection` adjust the arms and
 lips in `WalletParameters`; `top_catches=False` disables them. The default
@@ -633,7 +638,8 @@ cam contact heights, curved-profile pivot backing, larger stagger for fewer
 cards, 0.76 mm stock positioned against the back, a clear card chamber and
 continuous front wall, both clip mounts at
 3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
-room for the lips to open, and watertight named export parts. Catch checks
+room for the lips to open, flush exterior faces and corner profiles, and
+watertight named export parts. Catch checks
 use rigid head positions to verify clearance; they do not simulate elastic
 bending. This is a new mechanical prototype: card retention, sliding force,
 pivot freedom, spring fatigue and print reliability need a physical trial

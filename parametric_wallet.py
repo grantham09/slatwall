@@ -55,7 +55,7 @@ class WalletParameters:
     button_stem_diameter: float = 2.4
     top_catches: bool = True
     catch_thickness: float = 0.8
-    catch_length: float = 16.0
+    catch_length: float = 18.0
     catch_projection: float = 1.4
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
@@ -84,6 +84,8 @@ class WalletParameters:
                 raise ValueError('Catch length must be between 12 and 30 mm')
             if not self.width_clearance/2 < self.catch_projection <= 2:
                 raise ValueError('Catch projection must overlap the card edge and be at most 2 mm')
+            if self.catch_base_z+1.2 >= self.catch_ramp_start_z:
+                raise ValueError('Increase catch_length to leave room for the flush retaining lip')
         if not 1 <= self.travel_degrees <= 55:
             raise ValueError('travel_degrees must be between 1 and 55 degrees')
         if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
@@ -164,6 +166,14 @@ class WalletParameters:
         """Outward movement per lip to clear a full-width card by 0.1 mm."""
         return self.catch_projection-self.width_clearance/2+.1
 
+    @property
+    def catch_ramp_start_z(self):
+        # Equally spaced Bezier heights make Z linear. This rise keeps the
+        # maximum inward overhang below 1 mm per mm of height (45 degrees).
+        reach = self.side_wall-self.catch_thickness+self.catch_projection
+        rise = max(2.2, 1.5*reach+.1)
+        return self.height-1.8-rise
+
     def toe_x(self, index):
         return self.longest_toe_x+(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
 
@@ -224,31 +234,37 @@ def make_button_slot(p):
 
 
 def make_top_catch(p, sign, front_y=None, back_y=None):
-    """Curled PLA lip on a long side-wall tongue, spanning every card.
+    """Flexible retaining lip with its outside flush to the case outline.
 
     The lower ramp opens the catch as the lifter raises the card corners;
     the upper curve guides cards back in. The root prints into the side wall.
     """
     inner = p.inner_width/2
-    outer, nose = inner+p.catch_thickness, inner-p.catch_projection
+    outer, nose = p.outer_width/2, inner-p.catch_projection
+    beam_inner = outer-p.catch_thickness
     root, top = p.catch_base_z, p.height
+    ramp_start, tip_z = p.catch_ramp_start_z, top-1.8
+    ramp_third = (tip_z-ramp_start)/3
+    # At the rounded top corner the shell is narrower than at its sides.
+    # The final intersection also handles larger configured corner radii.
+    crown_x = max(nose, min(inner, outer-p.corner_radius))
     def point(x, z):
         return (sign*x, z)
     with BuildLine() as outline:
-        Polyline(point(inner, root-.4), point(inner, top-4))
-        Bezier(point(inner, top-4), point(inner, top-3.2),
-               point(nose, top-2.4), point(nose, top-1.8))
-        Bezier(point(nose, top-1.8), point(nose, top-1),
-               point(inner-.5, top), point(inner, top))
-        Bezier(point(inner, top), point(outer, top),
-               point(outer, top-1.2), point(outer, top-3.2))
-        Polyline(point(outer, top-3.2), point(outer, root+1.2))
-        Bezier(point(outer, root+1.2), point(outer, root+.4),
-               point(inner+p.side_wall, root+.4), point(inner+p.side_wall, root-.4))
-        Polyline(point(inner+p.side_wall, root-.4), point(inner, root-.4))
+        Bezier(point(inner, root-.4), point(inner, root+.4),
+               point(beam_inner, root+.4), point(beam_inner, root+1.2))
+        Polyline(point(beam_inner, root+1.2), point(beam_inner, ramp_start))
+        Bezier(point(beam_inner, ramp_start), point(beam_inner, ramp_start+ramp_third),
+               point(nose, tip_z-ramp_third), point(nose, tip_z))
+        Bezier(point(nose, tip_z), point(nose, top-1),
+               point(crown_x, top-.3), point(crown_x, top))
+        Polyline(point(crown_x, top), point(outer, top),
+                 point(outer, root-.4), point(inner, root-.4))
+    envelope = Pos(0, p.height/2)*RectangleRounded(p.outer_width, p.height, p.corner_radius)
+    profile = make_face(outline.edges()) & envelope
     front_y = p.card_front_y if front_y is None else front_y
     back_y = p.card_back_y if back_y is None else back_y
-    return y_extrude(make_face(outline.edges()), front_y, back_y-front_y)
+    return y_extrude(profile, front_y, back_y-front_y)
 
 
 def add_top_catches(case, p, slot_front=None, slot_back=None):
