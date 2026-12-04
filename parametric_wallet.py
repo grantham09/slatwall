@@ -45,6 +45,7 @@ class WalletParameters:
     travel_degrees: float = 55.0
     longest_toe_x: float = -23.0
     shortest_toe_x: float = 5.0
+    lifter_end_radius: float = 8.0
     lifter_flat_fraction: float = 0.20
     button_x: float = -13.0
     button_z: float = 8.0
@@ -78,6 +79,10 @@ class WalletParameters:
             raise ValueError('travel_degrees must be between 1 and 55 degrees')
         if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
             raise ValueError('Toe positions must run from the longest lever to the shortest, before the pivot')
+        if not 0 < self.lifter_end_radius <= self.card_rest_z:
+            raise ValueError('lifter_end_radius must be positive and at most card_rest_z')
+        if self.shortest_toe_x+self.lifter_end_radius >= self.pivot_x:
+            raise ValueError('The shortest rounded lifting end must finish before the pivot')
         if not 0 < self.lifter_flat_fraction < 1:
             raise ValueError('lifter_flat_fraction must be between 0 and 1')
         if min(self.front_wall, self.back_wall, self.side_wall, self.floor_thickness) <= 0:
@@ -286,17 +291,21 @@ def make_case(p):
 
 
 def lifter_profile(p, index):
-    """A flat-bottomed wedge with a smooth descending top and pointed nose.
+    """Round each staggered card-contact end, retaining the shared pivot nose.
 
-    Each card still contacts its original left-hand bearing edge. All fingers
-    share one curved nose so their fused surfaces mesh without narrow slivers
-    where separate curves would converge at the tip.
+    A circular bearing surface replaces the square leading corner of each
+    finger. The bearing point moves along this arc as the lifter rotates.
+    The equal radii preserve the difference in lift between adjacent cards.
     """
-    toe = p.toe_x(index)
-    shoulder = p.shortest_toe_x+p.lifter_flat_fraction*(p.pivot_x-p.shortest_toe_x)
+    toe, radius = p.toe_x(index), p.lifter_end_radius
+    shortest_top = p.shortest_toe_x+radius
+    shoulder = shortest_top+p.lifter_flat_fraction*(p.pivot_x-shortest_top)
     tip = p.lifter_tip_x
     with BuildLine() as outline:
-        Polyline((toe, 0), (toe, p.card_rest_z), (shoulder, p.card_rest_z))
+        if radius < p.card_rest_z:
+            Polyline((toe, 0), (toe, p.card_rest_z-radius))
+        CenterArc((toe+radius, p.card_rest_z-radius), radius, 180, -90)
+        Polyline((toe+radius, p.card_rest_z), (shoulder, p.card_rest_z))
         Bezier((shoulder, p.card_rest_z),
                (shoulder+.55*(tip-shoulder), p.card_rest_z),
                (tip, p.card_rest_z), (tip, 0))
@@ -324,8 +333,12 @@ def make_lifter(p):
 
 def card_lifts(p, angle):
     a = radians(angle)
-    return [p.pivot_z+(p.pivot_x-p.toe_x(i))*sin(a)
-            +(p.card_rest_z-p.pivot_z)*cos(a)-p.card_rest_z
+    radius = p.lifter_end_radius
+    # The highest point on a rotated bearing arc is its rotated centre plus
+    # the radius. This accounts for the moving contact, rather than using
+    # the former square toe as a fixed contact point.
+    return [p.pivot_z+(p.pivot_x-p.toe_x(i)-radius)*sin(a)
+            +(p.card_rest_z-radius-p.pivot_z)*cos(a)+radius-p.card_rest_z
             for i in range(p.card_count)]
 
 
@@ -505,6 +518,7 @@ def export_design(p, clip_style, output):
               'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
               'money_face_y_mm': p.back_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
               'lifter_travel_degrees': p.travel_degrees,
+              'lifter_card_contact_radius_mm': p.lifter_end_radius,
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
               'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[0]
                                       -card_lifts(p, p.travel_degrees)[-1])/(p.card_count-1),

@@ -475,14 +475,16 @@ stays constant as capacity changes, so fewer cards have a larger stagger:
 | 6 | 9.4 mm | 4.6 mm |
 | 9 | 11.8 mm | 2.9 mm |
 
-Each internal lifting finger has a flat base and a smooth, curved top that
-tapers down to the nose, following the sketched profile. The left bearing
-edges keep the same staggered lifting heights. `lifter_flat_fraction`
-sets the flat portion between the shortest finger's bearing edge and the
-pivot before the shared nose curve begins (default 0.20). The pivot bore
-retains at least 0.8 mm of surrounding material with the default dimensions.
+Every staggered finger has a **curved card-contact end**, with an **8 mm
+radius** (`lifter_end_radius`), following the sketch's repeated curves.
+These are the ends that lift the cards. The point of contact moves along
+each arc as the rocker rotates; the equal radii preserve the stagger
+between cards. `lifter_flat_fraction` sets the flat portion between the
+shortest finger's arc and the pivot before the shared rear curve begins
+(default 0.20). The base stays flat for printing, and the pivot bore retains
+at least 0.8 mm of surrounding material with the default dimensions.
 
-![Curved internal lifter profile](docs/parametric_wallet_lifter.png)
+![Rounded card-contact ends](docs/parametric_wallet_lifter.png)
 
 Defaults fit nominal **53.98 × 85.6 mm ID-1 cards**, with **0.8 mm pitch**
 per card. The case is about **59 × 97.2 mm** in width and height. Adjust
@@ -509,10 +511,11 @@ seats the stack against the back guide so ordinary 0.76 mm card stock meets
 the intended lifter steps. Set `depth_spring=False` to disable that spring.
 
 The thumb button rotates the internal cam through 55 degrees. At full
-travel, cards rise about 10.4–33.3 mm. Slide the button back down the arc
-before inserting cards. The mechanism is manually returned; there is no
-automatic return spring. The curved nose swings through the floor opening,
-reaching about 1.5 mm below the case during travel.
+travel, cards rise about 7.2–30.2 mm. The rounded ends reduce each card's
+rise by about 3.1 mm compared with the square contact corners. Slide the
+button back down the arc before inserting cards. The mechanism is manually
+returned; there is no automatic return spring. The pivot end swings through
+the floor opening, reaching about 1.5 mm below the case during travel.
 
 ![Six cards raised at staggered heights](docs/parametric_wallet_raised.png)
 

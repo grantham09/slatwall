@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from build123d import Align, Box, Pos
+from build123d import Align, Box, Mesher, Pos
 import numpy as np
 import trimesh
 
@@ -55,20 +55,28 @@ class NativeWalletTests(unittest.TestCase):
                 self.assertGreater(volume_common(build.lifter, bed), 1)
                 self.assertAlmostEqual(build.case.bounding_box().size.Z, p.height, places=5)
 
-    def test_curved_lifter_removes_upper_mass_and_keeps_pivot_wall(self):
+    def test_every_card_contact_end_is_rounded_and_pivot_wall_is_preserved(self):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
-                # This was solid in the rectangular rocker. The curved top
-                # now falls below it, while the lower cam stays connected.
-                upper = Pos(p.pivot_x-1, p.card_front_y+p.card_thickness/2, 9.5)*Box(.2, .2, .2)
-                self.assertLess(abs(volume_common(build.lifter, upper)), 1e-6)
+                for i in range(n):
+                    # Probe the removed square contact corner in each band,
+                    # including the bands hidden behind the foremost finger.
+                    y = p.card_front_y+(i+.5)*p.card_thickness
+                    corner = Pos(p.toe_x(i)+.5, y, p.card_rest_z-.5)*Box(.2, .2, .2)
+                    self.assertLess(abs(volume_common(build.lifter, corner)), 1e-6)
+                    bearing = Pos(p.toe_x(i)+p.lifter_end_radius+.2,
+                                  y, p.card_rest_z-.2)*Box(.2, .2, .2)
+                    self.assertAlmostEqual(volume_common(build.lifter, bearing), bearing.volume, places=5)
                 bore = p.pin_diameter/2+p.radial_clearance
                 annulus = wallet.y_cylinder(p.pivot_x, p.card_front_y, p.pivot_z,
                     bore+.8, p.card_back_y-p.card_front_y)-wallet.y_cylinder(
                     p.pivot_x, p.card_front_y-.1, p.pivot_z,
                     bore, p.card_back_y-p.card_front_y+.2)
                 self.assertAlmostEqual(volume_common(build.lifter, annulus), annulus.volume, places=5)
+                mesher = Mesher()
+                mesher.add_shape(build.lifter, linear_deflection=.01)
+                self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
 
     def test_all_card_counts_clear_the_case_through_button_travel(self):
         for n, build in self.plain.items():
@@ -97,7 +105,7 @@ class NativeWalletTests(unittest.TestCase):
         for n in (3, 9):
             build = self.plain[n]
             p = build.parameters
-            for angle in (0, p.travel_degrees):
+            for angle in (0, p.travel_degrees/4, p.travel_degrees/2, p.travel_degrees):
                 moved = wallet.lift_location(p, angle)*build.lifter
                 for i, lift in enumerate(wallet.card_lifts(p, angle)):
                     # Independently slice the solid at each card's centre.
@@ -235,6 +243,7 @@ class NativeExportTests(unittest.TestCase):
                 self.assertTrue(pla.is_watertight)
                 self.assertEqual(len(pla.split(repair=False)), len(meshes)-int(style == 'mixed'))
                 self.assertEqual(report['card_count'], 6)
+                self.assertEqual(report['lifter_card_contact_radius_mm'], 8)
                 self.assertEqual(report['retention']['type'], 'curved top-corner catches')
 
     def test_view_uses_the_selected_exported_step(self):
