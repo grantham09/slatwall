@@ -42,6 +42,7 @@ class NativeWalletTests(unittest.TestCase):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
+                self.assertEqual(len(build.parts), 2)
                 self.assertAlmostEqual(p.card_back_y-p.card_front_y, n*p.card_thickness)
                 for shape in build.parts:
                     self.assertTrue(shape.is_valid)
@@ -53,6 +54,21 @@ class NativeWalletTests(unittest.TestCase):
                             align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertGreater(volume_common(build.lifter, bed), 1)
                 self.assertAlmostEqual(build.case.bounding_box().size.Z, p.height, places=5)
+
+    def test_curved_lifter_removes_upper_mass_and_keeps_pivot_wall(self):
+        for n, build in self.plain.items():
+            with self.subTest(cards=n):
+                p = build.parameters
+                # This was solid in the rectangular rocker. The curved top
+                # now falls below it, while the lower cam stays connected.
+                upper = Pos(p.pivot_x-1, p.card_front_y+p.card_thickness/2, 9.5)*Box(.2, .2, .2)
+                self.assertLess(abs(volume_common(build.lifter, upper)), 1e-6)
+                bore = p.pin_diameter/2+p.radial_clearance
+                annulus = wallet.y_cylinder(p.pivot_x, p.card_front_y, p.pivot_z,
+                    bore+.8, p.card_back_y-p.card_front_y)-wallet.y_cylinder(
+                    p.pivot_x, p.card_front_y-.1, p.pivot_z,
+                    bore, p.card_back_y-p.card_front_y+.2)
+                self.assertAlmostEqual(volume_common(build.lifter, annulus), annulus.volume, places=5)
 
     def test_all_card_counts_clear_the_case_through_button_travel(self):
         for n, build in self.plain.items():
@@ -117,13 +133,13 @@ class NativeWalletTests(unittest.TestCase):
         for (n, style), build in self.clips.items():
             with self.subTest(cards=n, clip=style):
                 p = build.parameters
-                self.assertEqual(len(build.parts), 21)
+                self.assertEqual(len(build.parts), 20)
                 self.assertEqual(len(build.caps), 16)
                 self.assertEqual(sum(s.label.startswith('TPU') for s in build.parts), int(style == 'mixed'))
                 for shape in build.parts:
                     self.assertTrue(shape.is_valid)
                     self.assertEqual(len(shape.solids()), 1)
-                for other in [build.lifter, build.supports, *build.extras]:
+                for other in [build.lifter, *build.extras]:
                     self.assertLess(abs(volume_common(build.case, other)), 1e-6)
                 self.assertLess(abs(volume_common(*build.extras)), 1e-6)
                 for angle in (0, p.travel_degrees/2, p.travel_degrees):
@@ -141,13 +157,21 @@ class NativeExportTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             for style in ('none', 'hinged', 'mixed'):
                 output = Path(directory)/style
+                output.mkdir()
+                # Regenerating an older export must not leave its separate
+                # button stand among the per-part STL files.
+                stale_part = output/'part_99.stl'
+                stale_part.write_text('old generated part')
                 _, report = wallet.export_design(wallet.WalletParameters(card_count=6), style, output)
                 with ZipFile(output/'wallet_print.3mf') as archive:
                     root = ET.fromstring(archive.read('3D/3dmodel.model'))
                 ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
                 objects = root.findall('m:resources/m:object', ns)
                 meshes = [o for o in objects if o.find('m:mesh', ns) is not None]
-                self.assertEqual(len(meshes), 3 if style == 'none' else 21)
+                self.assertEqual(len(meshes), 2 if style == 'none' else 20)
+                self.assertFalse(stale_part.exists())
+                self.assertEqual(len(list(output.glob('part_*.stl'))), len(meshes))
+                self.assertFalse(any('support' in o.get('name', '').lower() for o in meshes))
                 self.assertTrue(all(o.get('name') for o in meshes))
                 self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes), int(style == 'mixed'))
                 self.assertEqual(len(root.findall('m:build/m:item', ns)), 1)

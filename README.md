@@ -475,6 +475,15 @@ stays constant as capacity changes, so fewer cards have a larger stagger:
 | 6 | 9.4 mm | 4.6 mm |
 | 9 | 11.8 mm | 2.9 mm |
 
+Each internal lifting finger has a flat base and a smooth, curved top that
+tapers down to the nose, following the sketched profile. The left bearing
+edges keep the same staggered lifting heights. `lifter_flat_fraction`
+sets the flat portion between the shortest finger's bearing edge and the
+pivot before the shared nose curve begins (default 0.20). The pivot bore
+retains at least 0.8 mm of surrounding material with the default dimensions.
+
+![Curved internal lifter profile](docs/parametric_wallet_lifter.png)
+
 Defaults fit nominal **53.98 × 85.6 mm ID-1 cards**, with **0.8 mm pitch**
 per card. The case is about **59 × 97.2 mm** in width and height. Adjust
 `card_thickness` or `--card-thickness` to suit your actual cards. Side spring
@@ -487,7 +496,8 @@ alignment spring. Both spring contacts intentionally deflect when loaded.
 The thumb button rotates the internal cam through 55 degrees. At full
 travel, cards rise about 10.4–33.3 mm. Slide the button back down the arc
 before inserting cards. The mechanism is manually returned; there is no
-automatic return spring.
+automatic return spring. The curved nose swings through the floor opening,
+reaching about 1.5 mm below the case during travel.
 
 ![Six cards raised at staggered heights](docs/parametric_wallet_raised.png)
 
@@ -533,16 +543,17 @@ cards, individual part STLs and `wallet_report.json`. Import the printing
 3MF as one assembly and preserve its part positions. Assign the one named
 TPU flexure to TPU 95A in the mixed version; everything else is PLA.
 
-Print upright as exported. The internal rocker starts on the bed, and a
-**small removable stand under the thumb button** supports the projecting
-button during printing. Remove that stand after cooling and gently free
-the captive lifter. Keep slicer support and brim out of the pivot, cam
+Print upright as exported. The internal rocker starts on the bed. There
+is no modeled support under the thumb button; use slicer-generated support
+for the projecting button as needed. After cooling, gently free the
+captive lifter. Keep slicer support and brim out of the pivot, cam
 clearances, arc slot and spring gaps. The horizontal pivot has short bridge
 spans that need inspection in the slicer.
 
 Checks cover all seven card capacities, the lifter's swept travel, actual
-cam contact heights, larger stagger for fewer cards, 0.76 mm stock seated
-against the rear guide, both clip mounts at 3/6/9 cards, and watertight
-named export parts. This is a new mechanical prototype: card grip, sliding
+cam contact heights, curved-profile pivot backing, larger stagger for fewer
+cards, 0.76 mm stock seated against the rear guide, both clip mounts at
+3/6/9 cards, and watertight named export parts. This is a new mechanical
+prototype: card grip, sliding
 force, pivot freedom, spring fatigue and print reliability need a physical
 trial before treating it as a finished wallet.

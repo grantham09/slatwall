@@ -44,6 +44,7 @@ class WalletParameters:
     travel_degrees: float = 55.0
     longest_toe_x: float = -23.0
     shortest_toe_x: float = 5.0
+    lifter_flat_fraction: float = 0.20
     button_x: float = -13.0
     button_z: float = 8.0
     button_width: float = 8.0
@@ -57,7 +58,6 @@ class WalletParameters:
     depth_spring: bool = True
     depth_spring_width: float = 8.0
     depth_spring_projection: float = 1.1
-    support_gap: float = 0.2
 
     def __post_init__(self):
         if isinstance(self.card_count, bool) or not isinstance(self.card_count, int) or not 3 <= self.card_count <= 9:
@@ -70,6 +70,8 @@ class WalletParameters:
             raise ValueError('travel_degrees must be between 1 and 55 degrees')
         if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
             raise ValueError('Toe positions must run from the longest lever to the shortest, before the pivot')
+        if not 0 < self.lifter_flat_fraction < 1:
+            raise ValueError('lifter_flat_fraction must be between 0 and 1')
         if min(self.front_wall, self.back_wall, self.side_wall, self.floor_thickness) <= 0:
             raise ValueError('Wall and floor dimensions must be positive')
         if (abs(self.longest_toe_x) >= self.card_width/2
@@ -114,6 +116,10 @@ class WalletParameters:
     def button_home_angle(self):
         return degrees(atan2(self.button_z-self.pivot_z, self.button_x-self.pivot_x))
 
+    @property
+    def lifter_tip_x(self):
+        return self.pivot_x+self.hub_radius
+
     def toe_x(self, index):
         return self.longest_toe_x+(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
 
@@ -123,14 +129,13 @@ class WalletBuild:
     parameters: WalletParameters
     case: Shape
     lifter: Shape
-    supports: Shape
     extras: list[Shape] = field(default_factory=list)
     caps: list[Shape] = field(default_factory=list)
     clip_style: str = 'none'
 
     @property
     def parts(self):
-        return [self.case, self.lifter, self.supports, *self.extras, *self.caps]
+        return [self.case, self.lifter, *self.extras, *self.caps]
 
     def inspection(self, angle=None, cards=False):
         p = self.parameters
@@ -235,7 +240,7 @@ def make_case(p):
     for i in range(p.card_count):
         x, y = p.toe_x(i), p.card_front_y+i*p.card_thickness
         foot_clearance = Pos(x-p.radial_clearance, y-p.axial_clearance, -.1)*Box(
-            p.pivot_x-x+2*p.radial_clearance,
+            p.lifter_tip_x-x+2*p.radial_clearance,
             p.card_thickness+2*p.axial_clearance, p.floor_thickness+.2,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = case-foot_clearance
@@ -249,41 +254,41 @@ def make_case(p):
     return case
 
 
+def lifter_profile(p, index):
+    """A flat-bottomed wedge with a smooth descending top and pointed nose.
+
+    Each card still contacts its original left-hand bearing edge. All fingers
+    share one curved nose so their fused surfaces mesh without narrow slivers
+    where separate curves would converge at the tip.
+    """
+    toe = p.toe_x(index)
+    shoulder = p.shortest_toe_x+p.lifter_flat_fraction*(p.pivot_x-p.shortest_toe_x)
+    tip = p.lifter_tip_x
+    with BuildLine() as outline:
+        Polyline((toe, 0), (toe, p.card_rest_z), (shoulder, p.card_rest_z))
+        Bezier((shoulder, p.card_rest_z),
+               (shoulder+.55*(tip-shoulder), p.card_rest_z),
+               (tip, p.card_rest_z), (tip, 0))
+        Polyline((tip, 0), (toe, 0))
+    return make_face(outline.edges())
+
+
 def make_lifter(p):
-    cam = y_cylinder(p.pivot_x, p.card_front_y, p.pivot_z,
-                      p.hub_radius, p.card_back_y-p.card_front_y)
+    fingers = []
     for i in range(p.card_count):
-        x = p.toe_x(i)
-        finger = Pos(x, p.card_front_y+i*p.card_thickness, 0)*Box(
-            p.pivot_x-x, p.card_thickness, p.card_rest_z,
-            align=(Align.MIN, Align.MIN, Align.MIN))
-        cam = cam.fuse(finger)
-    land = Pos(p.pivot_x-1.2, p.card_front_y, 0)*Box(
-        2.4, p.card_back_y-p.card_front_y, .6,
-        align=(Align.MIN, Align.MIN, Align.MIN))
-    cam = cam.fuse(land)-y_cylinder(p.pivot_x, p.card_front_y-.1, p.pivot_z,
-                                  p.pin_diameter/2+p.radial_clearance,
-                                  p.card_back_y-p.card_front_y+.2)
+        fingers.append(y_extrude(lifter_profile(p, i),
+                                 p.card_front_y+i*p.card_thickness, p.card_thickness))
+    cam = fingers[0].fuse(*fingers[1:])-y_cylinder(
+        p.pivot_x, p.card_front_y-.1, p.pivot_z,
+        p.pin_diameter/2+p.radial_clearance, p.card_back_y-p.card_front_y+.2)
     stem = y_cylinder(p.button_x, -p.axial_clearance, p.button_z,
                       p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.2)
     button = Pos(p.button_x, 0, p.button_z)*y_extrude(
         RectangleRounded(p.button_width, p.button_height, p.button_height/2-.1),
         -p.axial_clearance-p.button_thickness, p.button_thickness)
     cam = cam.fuse(stem, button)
-    cam.label, cam.color = 'PLA - Internal staggered lifter and thumb button', Color(.90, .65, .20)
+    cam.label, cam.color = 'PLA - Curved staggered lifter and thumb button', Color(.90, .65, .20)
     return cam
-
-
-def make_button_supports(p):
-    top = p.button_z-p.button_height/2-p.support_gap
-    foot = Pos(p.button_x-5, -2.9, 0)*Box(10, 2.4, .4,
-                        align=(Align.MIN, Align.MIN, Align.MIN))
-    posts = [Pos(p.button_x+x-.4, -1.3, .4)*Box(.8, .8, top-.4,
-                        align=(Align.MIN, Align.MIN, Align.MIN)) for x in (-1, 1)]
-    supports = foot.fuse(*posts)
-    supports.label = 'PLA - Remove thumb-button printing stand after cooling'
-    supports.color = Color(.65, .65, .65)
-    return supports
 
 
 def card_lifts(p, angle):
@@ -307,7 +312,7 @@ def make_cards(p, angle=0):
 def make_wallet(p=WalletParameters(), clip_style='none'):
     if clip_style not in ('none', 'hinged', 'mixed'):
         raise ValueError('clip_style must be none, hinged or mixed')
-    result = WalletBuild(p, make_case(p), make_lifter(p), make_button_supports(p), clip_style=clip_style)
+    result = WalletBuild(p, make_case(p), make_lifter(p), clip_style=clip_style)
     if clip_style != 'none':
         attach_clip(result)
     def named_solid(shape):
@@ -316,7 +321,7 @@ def make_wallet(p=WalletParameters(), clip_style='none'):
         solid = shape.solids()[0]
         solid.label, solid.color = shape.label, shape.color
         return solid
-    result.case, result.lifter, result.supports = map(named_solid, (result.case, result.lifter, result.supports))
+    result.case, result.lifter = map(named_solid, (result.case, result.lifter))
     result.extras = list(map(named_solid, result.extras))
     result.caps = list(map(named_solid, result.caps))
     return result
@@ -456,6 +461,10 @@ def export_design(p, clip_style, output):
             material_mesh = Mesher()
             material_mesh.add_shape(shapes, linear_deflection=.01)
             material_mesh.write(output/f'wallet_{material}.stl')
+    # Remove only our generated per-part exports so a previous button stand
+    # cannot linger when this directory is regenerated with fewer parts.
+    for old_part in output.glob('part_[0-9][0-9].stl'):
+        old_part.unlink()
     for i, shape in enumerate(wallet.parts):
         one = Mesher()
         one.add_shape(shape, linear_deflection=.01)
@@ -470,7 +479,7 @@ def export_design(p, clip_style, output):
                                       -card_lifts(p, p.travel_degrees)[-1])/(p.card_count-1),
               'parts': [s.label for s in wallet.parts],
               'notes': ['Native build123d geometry; no wallet STL is imported.',
-                        'Remove the separate stand beneath the external thumb button after printing.',
+                        'Use slicer-generated support for the projecting thumb button as needed.',
                         'Slide the button along the arc to raise cards; return it before inserting them.',
                         'Card retention, print clearances and mechanism durability require a physical trial.']}
     (output/'wallet_report.json').write_text(json.dumps(report, indent=2)+'\n')
