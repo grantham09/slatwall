@@ -57,9 +57,6 @@ class WalletParameters:
     catch_thickness: float = 0.8
     catch_length: float = 16.0
     catch_projection: float = 1.4
-    depth_spring: bool = True
-    depth_spring_width: float = 8.0
-    depth_spring_projection: float = 1.1
 
     def __post_init__(self):
         if isinstance(self.card_count, bool) or not isinstance(self.card_count, int) or not 3 <= self.card_count <= 9:
@@ -240,30 +237,6 @@ def add_top_catches(case, p):
     return case
 
 
-def add_depth_spring(case, p):
-    """An internal tongue seats the stack against the rear card guide.
-
-    This keeps cards registered with the stepped cam despite normal stock
-    thickness variation. Its relief is inside the front wall, leaving the
-    outside face intact; a sloping tip guides cards during insertion.
-    """
-    if not p.depth_spring:
-        return case
-    width, front, start = p.depth_spring_width, p.front_wall, 50.0
-    pocket = Pos(-width/2-.3, front-.4, start)*Box(
-        width+.6, .4, 16.6, align=(Align.MIN, Align.MIN, Align.MIN))
-    case = case-pocket
-    front_y = front+p.depth_spring_projection
-    back_y = front_y-.8
-    profile = Polygon((front-.4, start-.4), (front+.2, start-.4),
-                      (front_y, start+1.2), (front_y, start+13),
-                      (front_y-.4, start+16), (back_y, start+16),
-                      (back_y, start+13), (back_y, start+1.2), align=None)
-    beam = Pos(-width/2, 0, 0)*Rot(0, 0, 90)*Rot(90, 0, 0)*extrude(
-        profile, amount=width, dir=(0, 0, 1))
-    return case.fuse(beam)
-
-
 def make_case(p):
     outer = RectangleRounded(p.outer_width, p.height, p.corner_radius)
     case = Pos(0, 0, p.height/2)*y_extrude(outer, 0, p.back_outer_y)
@@ -282,7 +255,7 @@ def make_case(p):
         case = case-foot_clearance
     case = case-y_cylinder(p.pivot_x, p.front_wall, p.pivot_z,
                           p.hub_radius+p.radial_clearance, p.back_inner_y-p.front_wall)
-    case = add_depth_spring(add_top_catches(case, p), p)
+    case = add_top_catches(case, p)
     axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
                       p.back_inner_y+p.back_wall/2-p.front_wall/2)
     case = case.fuse(axle)
@@ -527,11 +500,12 @@ def export_design(p, clip_style, output):
                             'arm_length_mm': p.catch_length if p.top_catches else None,
                             'lip_projection_mm': p.catch_projection if p.top_catches else None,
                             'clearance_travel_per_side_mm': p.catch_clearance_travel if p.top_catches else None,
-                            'front_alignment_spring': p.depth_spring},
+                            'front_alignment_spring': False},
               'parts': [s.label for s in wallet.parts],
               'notes': ['Native build123d geometry; no wallet STL is imported.',
                         'Use slicer-generated support for the projecting thumb button as needed.',
                         'Keep the top-catch release slots clear; the lips flex outward as cards pass.',
+                        'The stack can move in depth; actual card thickness and position affect the stagger.',
                         'Slide the button along the arc to raise cards; return it before inserting them.',
                         'Card retention, print clearances and mechanism durability require a physical trial.']}
     (output/'wallet_report.json').write_text(json.dumps(report, indent=2)+'\n')

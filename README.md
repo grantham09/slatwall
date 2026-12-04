@@ -506,9 +506,17 @@ clear of the previous mid-height grippers.
 lips in `WalletParameters`; `top_catches=False` disables them. The default
 lips need about **1.0 mm outward movement per side** to clear a full-width
 card with 0.1 mm allowance. This is a geometric clearance, not a measured
-actuation force or fatigue rating. A hidden front alignment spring still
-seats the stack against the back guide so ordinary 0.76 mm card stock meets
-the intended lifter steps. Set `depth_spring=False` to disable that spring.
+actuation force or fatigue rating. The internal front alignment tongue and
+its relief pocket have been removed, leaving a continuous front wall. The
+top catches retain the cards.
+
+![Wallet interior with the back wall hidden](docs/parametric_wallet_inside.png)
+
+The stack can move in depth, so actual card thickness and position can
+change which lifting step a card contacts. Match `--card-thickness` to your
+cards and check the stagger with a print. Lift heights below describe the
+intended positions; they do not guarantee the same fan for every stack
+position.
 
 The thumb button rotates the internal cam through 55 degrees. At full
 travel, cards rise about 7.2–30.2 mm. The rounded ends reduce each card's
@@ -570,7 +578,8 @@ spans that need inspection in the slicer.
 
 Checks cover all seven card capacities, the lifter's swept travel, actual
 cam contact heights, curved-profile pivot backing, larger stagger for fewer
-cards, 0.76 mm stock seated against the rear guide, both clip mounts at
+cards, 0.76 mm stock positioned against the back, a clear card chamber and
+continuous front wall, both clip mounts at
 3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
 room for the lips to open, and watertight named export parts. Catch checks
 use rigid head positions to verify clearance; they do not simulate elastic

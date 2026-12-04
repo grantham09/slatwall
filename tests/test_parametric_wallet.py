@@ -115,7 +115,7 @@ class NativeWalletTests(unittest.TestCase):
                     self.assertAlmostEqual(section.bounding_box().max.Z, p.card_rest_z+lift, places=5)
 
     def test_optional_retention_can_be_removed_for_exact_card_fit(self):
-        p = replace(wallet.WalletParameters(card_count=9), top_catches=False, depth_spring=False)
+        p = replace(wallet.WalletParameters(card_count=9), top_catches=False)
         case = wallet.make_case(p)
         for angle in (0, p.travel_degrees):
             for card in wallet.make_cards(p, angle):
@@ -145,8 +145,8 @@ class NativeWalletTests(unittest.TestCase):
     def test_top_lips_catch_card_corners_and_have_room_to_open(self):
         for n in (3, 6, 9):
             with self.subTest(cards=n):
-                p = replace(self.plain[n].parameters, depth_spring=False)
-                case = wallet.make_case(p)
+                p = self.plain[n].parameters
+                case = self.plain[n].case
                 cards = wallet.make_cards(p)
                 catches = [wallet.make_top_catch(p, sign) for sign in (-1, 1)]
                 body = case.cut(*catches)
@@ -166,7 +166,7 @@ class NativeWalletTests(unittest.TestCase):
                         for lift in (0, 1, 2, 4, 10, 34):
                             self.assertLess(abs(volume_common(opened, Pos(0, 0, lift)*card)), 1e-6)
 
-    def test_standard_stock_still_fans_when_seated_against_the_back(self):
+    def test_standard_stock_fan_heights_when_positioned_against_the_back(self):
         # Nominal 0.76 mm ID-1 cards are thinner than the default 0.8 mm
         # cam pitch. Their highest support must still be the intended step.
         actual_thickness = .76
@@ -181,6 +181,20 @@ class NativeWalletTests(unittest.TestCase):
                     align=(Align.MIN, Align.MIN, Align.MIN))
                 self.assertAlmostEqual((moved & slab).bounding_box().max.Z,
                                        p.card_rest_z+lift, places=5)
+
+    def test_card_chamber_and_front_wall_are_clear_of_the_removed_tongue(self):
+        for build in [*self.plain.values(), *self.clips.values()]:
+            p = build.parameters
+            with self.subTest(cards=p.card_count, clip=build.clip_style):
+                # Check the card chamber up to the start of the top catches.
+                chamber = Pos(0, (p.front_wall+p.back_inner_y)/2,
+                    (p.card_rest_z+p.catch_base_z-1)/2)*Box(
+                        p.inner_width-.2, p.back_inner_y-p.front_wall-.04,
+                        p.catch_base_z-1-p.card_rest_z)
+                self.assertLess(abs(volume_common(build.case, chamber)), 1e-6)
+                # The former flexure relief is filled back to wall thickness.
+                wall = Pos(0, p.front_wall-.2, 58)*Box(8.5, .3, 16)
+                self.assertAlmostEqual(volume_common(build.case, wall), wall.volume, places=5)
 
     def test_both_clips_mount_at_the_parameterized_back_without_entering_cards(self):
         for (n, style), build in self.clips.items():
@@ -245,6 +259,7 @@ class NativeExportTests(unittest.TestCase):
                 self.assertEqual(report['card_count'], 6)
                 self.assertEqual(report['lifter_card_contact_radius_mm'], 8)
                 self.assertEqual(report['retention']['type'], 'curved top-corner catches')
+                self.assertFalse(report['retention']['front_alignment_spring'])
 
     def test_view_uses_the_selected_exported_step(self):
         with TemporaryDirectory() as directory:
