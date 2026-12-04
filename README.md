@@ -17,15 +17,54 @@ the local `.venv` automatically.
 `pyproject.toml` declares the CAD and mesh dependencies; `uv.lock` pins their
 resolved versions. Run commands from the repository root.
 
-For viewing, install the OCP CAD Viewer extension in VS Code and include
-the optional Python bridge:
+The requirements files remain available for older pip-based setup scripts.
+
+## Viewer setup: PyCharm and VS Code
+
+Install the viewer tools on each computer:
 
 ```sh
-uv run --extra viewer parametric_wallet.py --cards 6 --view
+uv sync --locked --extra viewer
 ```
 
-Use `uv sync --extra viewer` to install that extra ahead of time. The
-requirements files remain available for older pip-based setup scripts.
+### PyCharm / Linux / other terminals
+
+Start the standalone viewer in a terminal and leave it running:
+
+```sh
+uv run --extra viewer python -m ocp_viewer
+```
+
+Open **http://127.0.0.1:3939** in a browser on that computer. Then, in a second
+terminal in the repository, run the model:
+
+```sh
+uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed --view
+```
+
+For a PyCharm Run Configuration, select the project's `.venv/bin/python`
+interpreter, use the repository as the working directory, and pass
+`--cards 6 --clip mixed --view` as script arguments to `parametric_wallet.py`.
+Keep the browser page open and the viewer server running while using it.
+
+### VS Code
+
+Install/update the **OCP CAD Viewer** extension and open its viewer panel
+before running the same model command with `--view`. The extension supplies
+the viewer server on that computer; a standalone server is optional.
+
+Both setups use the same model scripts. Start the viewer on the same computer
+as the Python process. For a different port, start the standalone server with
+`--port 3940`, open that browser URL, and set `OCP_PORT=3940` for the model
+process (or in PyCharm's environment variables).
+
+If no viewer is running, the scripts preserve the exports and report how to
+start one. The camera is reset to fit the model when it is shown. The viewer
+connection regression tests include an actual standalone-server round trip:
+
+```sh
+uv run --extra viewer python -m unittest discover -s tests -p test_cad_viewer.py -v
+```
 
 ## Parametric mounting plate
 
@@ -75,7 +114,7 @@ Exports `output/slatwall_plate.step` and `.stl`.
 
 ## OCP CAD Viewer
 
-Install the OCP CAD Viewer extension in VS Code and its Python bridge:
+Use the browser or VS Code viewer described above, with its optional tools:
 
 ```sh
 uv sync --extra viewer
@@ -122,7 +161,7 @@ uv run --extra viewer magnetic_money_clip.py --view --view-state closed
 uv run --extra viewer magnetic_money_clip.py --view --view-state cash
 ```
 
-Viewing requires `ocp-vscode` and the VS Code OCP CAD Viewer extension.
+Viewing works with either the browser server or the VS Code extension above.
 The clip now has a **61.8 mm reach**, about 1.5 times the previous 41.2 mm,
 and **two rows of four 10 × 5 × 2 mm bar magnets per jaw** (16 magnets total).
 Both plates are now **37 mm wide**, with both hinge spans widened to match.
@@ -262,8 +301,8 @@ uv run --extra viewer merge_wallet_clip.py --view --view-state closed
 uv run python -m unittest discover -s tests -p test_wallet_merge.py -v
 ```
 
-Viewing requires `ocp-vscode` (`uv sync --extra viewer`) and the
-VS Code OCP CAD Viewer extension. `--view` rebuilds and displays the exported
+Use the browser server or VS Code extension described in Viewer setup.
+`--view` rebuilds and displays the exported
 print STL; `--view --view-state closed` displays the closed inspection STL.
 The viewer loads a mesh reference, so it shows the actual exported result
 without converting every triangle to an editable CAD face.
@@ -408,8 +447,8 @@ uv run python -m unittest discover -s tests -p 'test_*mixed*.py' -v
 Outputs in `output/wallet_mixed_merge/` include the 3MF, material STLs,
 individual component STLs, assembled inspection meshes and `merge_report.json`.
 The `closed` view installs the covers and retains the printing gap; it does
-not simulate bending the TPU. Viewing requires `ocp-vscode` and the OCP CAD
-Viewer extension. Checks cover watertight exported parts, the unchanged card
+not simulate bending the TPU. Viewing uses the browser server or VS Code
+extension. Checks cover watertight exported parts, the unchanged card
 mechanism, card-space/backing preservation, free magnet seats, anchor bridges,
 bend clearance and sampled outward movement of the rigid plate. Those
 samples do not establish the real TPU motion, fatigue life or printing

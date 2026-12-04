@@ -3,7 +3,6 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
@@ -126,7 +125,7 @@ class MixedWalletTests(unittest.TestCase):
     def test_view_loads_both_actual_exported_material_meshes(self):
         for state, key in (('print', 'print_bounds_mm'), ('closed', 'closed_bounds_mm')):
             show = Mock()
-            with patch.dict('sys.modules', {'ocp_vscode': SimpleNamespace(show=show)}), \
+            with patch('cad_viewer.show_cad', show), \
                  patch.object(merge, 'build', return_value=self.report), redirect_stdout(StringIO()):
                 merge.main(['--output', str(self.output), '--view', '--view-state', state])
             show.assert_called_once()

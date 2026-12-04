@@ -298,24 +298,22 @@ def main(argv=None):
                         default=Path(__file__).parent/'assets/cascade_card_wallet_v3_no_clip.stl')
     parser.add_argument('--output', type=Path, default=Path('output/wallet_merge'))
     parser.add_argument('--view', action='store_true',
-                        help='Show the exported STL in VS Code OCP CAD Viewer (requires ocp-vscode)')
+                        help='Show the exported STL in the browser or VS Code OCP viewer')
     parser.add_argument('--view-state', choices=('print', 'closed'), default='print',
                         help='Assembly to display with --view (default: print)')
     args = parser.parse_args(argv)
     build(args.wallet, args.output)
     if args.view:
-        try:
-            from ocp_vscode import show
-        except ImportError:
-            parser.exit(1, 'Exports saved. Viewing requires ocp-vscode and the VS Code '
-                        'OCP CAD Viewer extension. Run: '
-                        'uv run --extra viewer merge_wallet_clip.py --view\n')
+        from cad_viewer import ViewerConnectionError, show_cad
         filename = ('cascade_wallet_clip_closed_preview.stl' if args.view_state == 'closed'
                     else 'cascade_wallet_with_clip_print.stl')
         # STL reference import preserves the exported mesh and avoids creating
         # an editable CAD face for every triangle of the wallet.
         reference = import_stl(args.output/filename)
-        show(reference, names=[f'Cascade wallet + money clip — {args.view_state}'])
+        try:
+            show_cad(reference, names=[f'Cascade wallet + money clip — {args.view_state}'])
+        except ViewerConnectionError as exc:
+            parser.exit(1, f'Exports saved. {exc}\n')
 
 
 if __name__ == '__main__':

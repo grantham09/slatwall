@@ -261,16 +261,15 @@ def main(argv=None):
     report = build(args.wallet, args.output)
     print(json.dumps(report, indent=2))
     if args.view:
-        try:
-            from ocp_vscode import show
-        except ImportError:
-            parser.exit(1, 'Exports saved. View with: '
-                        'uv run --extra viewer merge_wallet_mixed_clip.py --view\n')
+        from cad_viewer import ViewerConnectionError, show_cad
         pla_name = 'closed_pla' if args.view_state == 'closed' else 'pla'
         pla = import_stl(args.output/f'cascade_wallet_mixed_{pla_name}.stl')
         tpu = import_stl(args.output/'cascade_wallet_mixed_tpu.stl')
         pla.color, tpu.color = Color(.43, .61, .75), Color(.31, .71, .45)
-        show(pla, tpu, names=['PLA - wallet, mechanism, plate and caps', 'TPU 95A - flexure'])
+        try:
+            show_cad(pla, tpu, names=['PLA - wallet, mechanism, plate and caps', 'TPU 95A - flexure'])
+        except ViewerConnectionError as exc:
+            parser.exit(1, f'Exports saved. {exc}\n')
     return report
 
 

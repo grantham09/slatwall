@@ -492,12 +492,12 @@ def main(argv=None):
                               args.clip, output)
     print(json.dumps(report, indent=2))
     if args.view:
+        from cad_viewer import ViewerConnectionError, show_cad
         try:
-            from ocp_vscode import show
-        except ImportError:
-            parser.exit(1, 'Exports saved. View with: '
-                        'uv run --extra viewer parametric_wallet.py --view\n')
-        show(import_step(output/f'wallet_{args.view_state}.step'), names=[f'Native wallet - {args.view_state}'])
+            show_cad(import_step(output/f'wallet_{args.view_state}.step'),
+                     names=[f'Native wallet - {args.view_state}'])
+        except ViewerConnectionError as exc:
+            parser.exit(1, f'Exports saved. {exc}\n')
 
 
 if __name__ == '__main__':

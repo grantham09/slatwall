@@ -428,7 +428,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--view', action='store_true',
-                        help='Show the exported STEP in VS Code OCP CAD Viewer (requires ocp-vscode)')
+                        help='Show the exported STEP in the browser or VS Code OCP viewer')
     parser.add_argument('--view-state', choices=('print', 'closed', 'cash'), default='print',
                         help='Assembly to display with --view (default: print)')
     args = parser.parse_args()
@@ -445,17 +445,16 @@ def main():
     print(f'Exported print-in-place clip to {args.output}')
     print('Print as oriented: wallet-side jaw upright at 90 degrees; caps flange-down.')
     if args.view:
-        try:
-            from ocp_vscode import show
-        except ImportError:
-            parser.exit(1, 'Exports saved. Viewing requires ocp-vscode: '
-                        'uv run --extra viewer magnetic_money_clip.py --view\n')
+        from cad_viewer import ViewerConnectionError, show_cad
         from build123d import import_step
         filename = {'closed': 'money_clip_closed.step',
                     'cash': 'money_clip_cash.step',
                     'print': 'money_clip_print_in_place.step'}[args.view_state]
         exported = import_step(args.output / filename)
-        show(exported, names=[f'Money clip — {args.view_state}'])
+        try:
+            show_cad(exported, names=[f'Money clip — {args.view_state}'])
+        except ViewerConnectionError as exc:
+            parser.exit(1, f'Exports saved. {exc}\n')
 
 
 if __name__ == '__main__':

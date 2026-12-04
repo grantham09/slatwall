@@ -3,7 +3,6 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -102,7 +101,7 @@ class WalletMergeTests(unittest.TestCase):
         for state, bounds_key in (('print', 'print_bounds_mm'), ('closed', 'closed_bounds_mm')):
             with self.subTest(state=state):
                 show = Mock()
-                with patch.dict('sys.modules', {'ocp_vscode': SimpleNamespace(show=show)}), \
+                with patch('cad_viewer.show_cad', show), \
                      patch.object(merge_wallet_clip, 'build', return_value=self.report) as rebuild:
                     merge_wallet_clip.main(['--output', str(self.output), '--view',
                                             '--view-state', state])

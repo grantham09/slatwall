@@ -1,11 +1,12 @@
 """Native wallet capacity, card fan, complete lifter travel and both clip mounts."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
 from itertools import combinations
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import os
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
@@ -172,12 +173,30 @@ class NativeExportTests(unittest.TestCase):
             wallet.export_design(wallet.WalletParameters(), 'none', output)
             for state in ('print', 'raised'):
                 show = Mock()
-                with patch.dict('sys.modules', {'ocp_vscode': SimpleNamespace(show=show)}), \
+                with patch('cad_viewer.show_cad', show), \
                      patch.object(wallet, 'export_design', return_value=(None, {})), \
                      redirect_stdout(StringIO()):
                     wallet.main(['--output', str(output), '--view', '--view-state', state])
                 show.assert_called_once()
                 self.assertGreater(show.call_args.args[0].volume, 0)
+
+    def test_missing_viewer_preserves_exports_and_explains_how_to_start_it(self):
+        with TemporaryDirectory() as directory:
+            viewer = SimpleNamespace(get_port=Mock(return_value=None),
+                                     find_and_set_port=Mock(), show=Mock())
+            errors = StringIO()
+            with patch.dict(os.environ):
+                os.environ.pop('OCP_PORT', None)
+                with patch('cad_viewer.import_module', return_value=viewer), \
+                     redirect_stdout(StringIO()), redirect_stderr(errors), \
+                     self.assertRaises(SystemExit) as failure:
+                    wallet.main(['--cards', '3', '--output', directory, '--view'])
+            self.assertEqual(failure.exception.code, 1)
+            self.assertIn('Exports saved.', errors.getvalue())
+            self.assertIn('python -m ocp_viewer', errors.getvalue())
+            self.assertNotIn('Traceback', errors.getvalue())
+            self.assertTrue((Path(directory)/'wallet_print.3mf').is_file())
+            viewer.show.assert_not_called()
 
 
 if __name__ == '__main__':

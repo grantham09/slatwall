@@ -1,5 +1,5 @@
-"""Run with uv run --extra viewer view_plate.py and the OCP CAD Viewer extension."""
-from ocp_vscode import show
+"""Run with uv run --extra viewer view_plate.py and a browser or VS Code viewer."""
+from cad_viewer import ViewerConnectionError, show_cad
 from slatwall_plate import PlateParameters, make_plate
 
 # All dimensions describe the model itself, in millimetres.
@@ -21,4 +21,7 @@ parameters = PlateParameters(
     release_grip_radius=2.0,
 )
 plate = make_plate(parameters)
-show(plate, names=["Mounting plate"])
+try:
+    show_cad(plate, names=["Mounting plate"])
+except ViewerConnectionError as exc:
+    raise SystemExit(str(exc)) from None

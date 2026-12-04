@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-viewer = ["ocp-vscode==4.3.0"]
+viewer = ["ocp-viewer==1.4.0", "ocp-vscode==4.4.0"]
 
 [tool.uv]
 package = false
