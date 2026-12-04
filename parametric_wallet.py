@@ -26,6 +26,7 @@ class WalletParameters:
     card_count: int = 6
     card_width: float = 53.98
     card_height: float = 85.60
+    card_corner_radius: float = 3.18
     card_thickness: float = 0.80  # Adjustable pitch; nominal ID-1 card stock is about 0.76.
     width_clearance: float = 1.0
     axial_clearance: float = 0.30
@@ -51,10 +52,10 @@ class WalletParameters:
     button_height: float = 5.0
     button_thickness: float = 1.2
     button_stem_diameter: float = 2.4
-    retention_interference: float = 0.20
-    retention_beam_thickness: float = 0.8
-    retention_beam_height: float = 8.0
-    retention_top_z: float = 46.0
+    top_catches: bool = True
+    catch_thickness: float = 0.8
+    catch_length: float = 16.0
+    catch_projection: float = 1.4
     depth_spring: bool = True
     depth_spring_width: float = 8.0
     depth_spring_projection: float = 1.1
@@ -64,8 +65,15 @@ class WalletParameters:
             raise ValueError('card_count must be an integer from 3 through 9')
         if self.card_thickness < .7:
             raise ValueError('Use at least 0.7 mm pitch for the printed stepped lifter')
-        if self.retention_interference < 0 or self.retention_interference > .4:
-            raise ValueError('retention_interference must be between 0 and 0.4 mm')
+        if not 0 < self.card_corner_radius < min(self.card_width, self.card_height)/2:
+            raise ValueError('card_corner_radius must fit within the card dimensions')
+        if self.top_catches:
+            if not .8 <= self.catch_thickness < self.side_wall:
+                raise ValueError('Catch thickness must be at least 0.8 mm and less than the side wall')
+            if not 12 <= self.catch_length <= 30:
+                raise ValueError('Catch length must be between 12 and 30 mm')
+            if not self.width_clearance/2 < self.catch_projection <= 2:
+                raise ValueError('Catch projection must overlap the card edge and be at most 2 mm')
         if not 1 <= self.travel_degrees <= 55:
             raise ValueError('travel_degrees must be between 1 and 55 degrees')
         if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
@@ -119,6 +127,15 @@ class WalletParameters:
     @property
     def lifter_tip_x(self):
         return self.pivot_x+self.hub_radius
+
+    @property
+    def catch_base_z(self):
+        return self.height-self.catch_length
+
+    @property
+    def catch_clearance_travel(self):
+        """Outward movement per lip to clear a full-width card by 0.1 mm."""
+        return self.catch_projection-self.width_clearance/2+.1
 
     def toe_x(self, index):
         return self.longest_toe_x+(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
@@ -177,30 +194,44 @@ def make_button_slot(p):
     return slot
 
 
-def add_retention_beams(case, p):
-    """Two short PLA spring tongues grip the card edges across the whole stack."""
-    if p.retention_interference == 0:
+def make_top_catch(p, sign):
+    """Curled PLA lip on a long side-wall tongue, spanning every card.
+
+    The lower ramp opens the catch as the lifter raises the card corners;
+    the upper curve guides cards back in. The root prints into the side wall.
+    """
+    inner = p.inner_width/2
+    outer, nose = inner+p.catch_thickness, inner-p.catch_projection
+    root, top = p.catch_base_z, p.height
+    def point(x, z):
+        return (sign*x, z)
+    with BuildLine() as outline:
+        Polyline(point(inner, root-.4), point(inner, top-4))
+        Bezier(point(inner, top-4), point(inner, top-3.2),
+               point(nose, top-2.4), point(nose, top-1.8))
+        Bezier(point(nose, top-1.8), point(nose, top-1),
+               point(inner-.5, top), point(inner, top))
+        Bezier(point(inner, top), point(outer, top),
+               point(outer, top-1.2), point(outer, top-3.2))
+        Polyline(point(outer, top-3.2), point(outer, root+1.2))
+        Bezier(point(outer, root+1.2), point(outer, root+.4),
+               point(inner+p.side_wall, root+.4), point(inner+p.side_wall, root-.4))
+        Polyline(point(inner+p.side_wall, root-.4), point(inner, root-.4))
+    return y_extrude(make_face(outline.edges()), p.card_front_y,
+                     p.card_back_y-p.card_front_y)
+
+
+def add_top_catches(case, p):
+    """Release the upper side walls so the catches can flex outward freely."""
+    if not p.top_catches:
         return case
-    top, bottom = p.retention_top_z, p.retention_top_z-p.retention_beam_height
-    beam, gap, outside_skin = p.retention_beam_thickness, .4, .8
-    if p.side_wall < beam+gap+outside_skin-1e-6:
-        raise ValueError('Side walls must allow a 0.8 mm beam, 0.4 mm flex gap and 0.8 mm outer skin')
-    projection = (p.width_clearance+p.retention_interference)/2
     for sign in (-1, 1):
-        x = sign*p.inner_width/2
-        cut_min_x = x if sign == 1 else x-beam-gap
-        recess = Pos(cut_min_x, p.front_wall, bottom)*Box(
-            beam+gap, p.back_inner_y-p.front_wall, p.retention_beam_height+.6,
+        inner = p.inner_width/2
+        x = inner-.05 if sign == 1 else -inner-p.side_wall-.1
+        release = Pos(x, p.front_wall, p.catch_base_z)*Box(
+            p.side_wall+.15, p.back_inner_y-p.front_wall, p.catch_length+.1,
             align=(Align.MIN, Align.MIN, Align.MIN))
-        case = case-recess
-        min_x = x if sign == 1 else x-beam
-        tongue = Pos(min_x, p.card_front_y, bottom-.2)*Box(
-            beam, p.card_back_y-p.card_front_y, p.retention_beam_height+.2,
-            align=(Align.MIN, Align.MIN, Align.MIN))
-        bump = Polygon((x, top-3), (x-sign*projection, top-1.5),
-                       (x, top), align=None)
-        tongue = tongue.fuse(y_extrude(bump, p.card_front_y, p.card_back_y-p.card_front_y))
-        case = case.fuse(tongue)
+        case = (case-release).fuse(make_top_catch(p, sign))
     return case
 
 
@@ -246,7 +277,7 @@ def make_case(p):
         case = case-foot_clearance
     case = case-y_cylinder(p.pivot_x, p.front_wall, p.pivot_z,
                           p.hub_radius+p.radial_clearance, p.back_inner_y-p.front_wall)
-    case = add_depth_spring(add_retention_beams(case, p), p)
+    case = add_depth_spring(add_top_catches(case, p), p)
     axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
                       p.back_inner_y+p.back_wall/2-p.front_wall/2)
     case = case.fuse(axle)
@@ -301,9 +332,9 @@ def card_lifts(p, angle):
 def make_cards(p, angle=0):
     cards = []
     for i, lift in enumerate(card_lifts(p, angle)):
-        card = Pos(-p.card_width/2, p.card_front_y+p.axial_clearance+i*p.card_thickness,
-                   p.card_rest_z+lift)*Box(p.card_width, p.card_thickness-.04,
-                                         p.card_height, align=(Align.MIN, Align.MIN, Align.MIN))
+        card = Pos(0, 0, p.card_rest_z+lift+p.card_height/2)*y_extrude(
+            RectangleRounded(p.card_width, p.card_height, p.card_corner_radius),
+            p.card_front_y+p.axial_clearance+i*p.card_thickness, p.card_thickness-.04)
         card.label, card.color = f'Inspection only - card {i+1}', Color(.8, .8, .85)
         cards.append(card)
     return cards
@@ -477,9 +508,16 @@ def export_design(p, clip_style, output):
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
               'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[0]
                                       -card_lifts(p, p.travel_degrees)[-1])/(p.card_count-1),
+              'retention': {'type': 'curved top-corner catches' if p.top_catches else 'none',
+                            'beam_thickness_mm': p.catch_thickness if p.top_catches else None,
+                            'arm_length_mm': p.catch_length if p.top_catches else None,
+                            'lip_projection_mm': p.catch_projection if p.top_catches else None,
+                            'clearance_travel_per_side_mm': p.catch_clearance_travel if p.top_catches else None,
+                            'front_alignment_spring': p.depth_spring},
               'parts': [s.label for s in wallet.parts],
               'notes': ['Native build123d geometry; no wallet STL is imported.',
                         'Use slicer-generated support for the projecting thumb button as needed.',
+                        'Keep the top-catch release slots clear; the lips flex outward as cards pass.',
                         'Slide the button along the arc to raise cards; return it before inserting them.',
                         'Card retention, print clearances and mechanism durability require a physical trial.']}
     (output/'wallet_report.json').write_text(json.dumps(report, indent=2)+'\n')

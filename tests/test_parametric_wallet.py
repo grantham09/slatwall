@@ -107,11 +107,56 @@ class NativeWalletTests(unittest.TestCase):
                     self.assertAlmostEqual(section.bounding_box().max.Z, p.card_rest_z+lift, places=5)
 
     def test_optional_retention_can_be_removed_for_exact_card_fit(self):
-        p = replace(wallet.WalletParameters(card_count=9), retention_interference=0, depth_spring=False)
+        p = replace(wallet.WalletParameters(card_count=9), top_catches=False, depth_spring=False)
         case = wallet.make_case(p)
         for angle in (0, p.travel_degrees):
             for card in wallet.make_cards(p, angle):
                 self.assertLess(abs(volume_common(case, card)), 1e-6)
+
+    def test_top_catches_leave_the_lower_card_edges_and_release_slots_clear(self):
+        for n, build in self.plain.items():
+            with self.subTest(cards=n):
+                p = build.parameters
+                for sign in (-1, 1):
+                    # The old mid-height gripper projected into this strip.
+                    lower_edge = Pos(sign*(p.inner_width/2-.2),
+                        (p.card_front_y+p.card_back_y)/2, p.catch_base_z/2+8)*Box(
+                            .3, n*p.card_thickness, p.catch_base_z-20)
+                    self.assertLess(abs(volume_common(build.case, lower_edge)), 1e-6)
+                    beam = Pos(sign*(p.inner_width/2+p.catch_thickness/2),
+                        (p.card_front_y+p.card_back_y)/2, p.catch_base_z+6)*Box(
+                            p.catch_thickness, n*p.card_thickness-.1, .2)
+                    self.assertAlmostEqual(volume_common(build.case, beam), beam.volume, places=5)
+                    # Both face walls are separated from the moving arm.
+                    for y in (p.front_wall+p.axial_clearance/2,
+                              p.card_back_y+p.axial_clearance/2):
+                        gap = Pos(sign*(p.inner_width/2+.3), y, p.height-6)*Box(
+                            .4, p.axial_clearance-.04, 5)
+                        self.assertLess(abs(volume_common(build.case, gap)), 1e-6)
+
+    def test_top_lips_catch_card_corners_and_have_room_to_open(self):
+        for n in (3, 6, 9):
+            with self.subTest(cards=n):
+                p = replace(self.plain[n].parameters, depth_spring=False)
+                case = wallet.make_case(p)
+                cards = wallet.make_cards(p)
+                catches = [wallet.make_top_catch(p, sign) for sign in (-1, 1)]
+                body = case.cut(*catches)
+                for card in cards:
+                    # Rounded ID-1 corners fit below the lips at rest.
+                    self.assertLess(abs(volume_common(case, card)), 1e-6)
+                    # The lips intercept a card being lifted out.
+                    self.assertGreater(volume_common(case, Pos(0, 0, 2)*card), .1)
+                for sign, catch in zip((-1, 1), catches):
+                    head = catch & (Pos(0, 0, p.height-3.9)*Box(100, 50, 10,
+                                      align=(Align.CENTER, Align.CENTER, Align.MIN)))
+                    for fraction in (0, .5, 1):
+                        opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head
+                        self.assertLess(abs(volume_common(body, opened)), 1e-6)
+                    opened = Pos(sign*p.catch_clearance_travel, 0, 0)*head
+                    for card in cards:
+                        for lift in (0, 1, 2, 4, 10, 34):
+                            self.assertLess(abs(volume_common(opened, Pos(0, 0, lift)*card)), 1e-6)
 
     def test_standard_stock_still_fans_when_seated_against_the_back(self):
         # Nominal 0.76 mm ID-1 cards are thinner than the default 0.8 mm
@@ -190,6 +235,7 @@ class NativeExportTests(unittest.TestCase):
                 self.assertTrue(pla.is_watertight)
                 self.assertEqual(len(pla.split(repair=False)), len(meshes)-int(style == 'mixed'))
                 self.assertEqual(report['card_count'], 6)
+                self.assertEqual(report['retention']['type'], 'curved top-corner catches')
 
     def test_view_uses_the_selected_exported_step(self):
         with TemporaryDirectory() as directory:

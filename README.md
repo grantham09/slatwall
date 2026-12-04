@@ -486,12 +486,27 @@ retains at least 0.8 mm of surrounding material with the default dimensions.
 
 Defaults fit nominal **53.98 × 85.6 mm ID-1 cards**, with **0.8 mm pitch**
 per card. The case is about **59 × 97.2 mm** in width and height. Adjust
-`card_thickness` or `--card-thickness` to suit your actual cards. Side spring
-tongues retain the stack, and a hidden front spring seats it against the
-back guide so ordinary 0.76 mm card stock still engages the intended steps.
-`retention_interference` adjusts grip; set it to zero to disable the side
-grips. Set `depth_spring=False` in `WalletParameters` to disable the front
-alignment spring. Both spring contacts intentionally deflect when loaded.
+`card_thickness` or `--card-thickness` to suit your actual cards. Inspection
+cards have the nominal **3.18 mm corner radius** (`card_corner_radius`).
+
+Two **curved catches at the top corners** retain the cards, following the
+style of the supplied Cascade wallet. Each is integral with the PLA case:
+a **16 mm long arm with a 0.8 mm wall** leads to a rounded lip projecting
+**1.4 mm** into the mouth. Open slots separate the arms from the front and
+back walls so they can flex outward. Their roots blend into the side walls.
+The lower curved ramp opens the catches when the lifter raises the cards;
+the upper curve guides cards back in. The side walls below the catches are
+clear of the previous mid-height grippers.
+
+![Curved flexible catches at the wallet mouth](docs/parametric_wallet_catches.png)
+
+`catch_length`, `catch_thickness` and `catch_projection` adjust the arms and
+lips in `WalletParameters`; `top_catches=False` disables them. The default
+lips need about **1.0 mm outward movement per side** to clear a full-width
+card with 0.1 mm allowance. This is a geometric clearance, not a measured
+actuation force or fatigue rating. A hidden front alignment spring still
+seats the stack against the back guide so ordinary 0.76 mm card stock meets
+the intended lifter steps. Set `depth_spring=False` to disable that spring.
 
 The thumb button rotates the internal cam through 55 degrees. At full
 travel, cards rise about 10.4–33.3 mm. Slide the button back down the arc
@@ -553,7 +568,9 @@ spans that need inspection in the slicer.
 Checks cover all seven card capacities, the lifter's swept travel, actual
 cam contact heights, curved-profile pivot backing, larger stagger for fewer
 cards, 0.76 mm stock seated against the rear guide, both clip mounts at
-3/6/9 cards, and watertight named export parts. This is a new mechanical
-prototype: card grip, sliding
-force, pivot freedom, spring fatigue and print reliability need a physical
-trial before treating it as a finished wallet.
+3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
+room for the lips to open, and watertight named export parts. Catch checks
+use rigid head positions to verify clearance; they do not simulate elastic
+bending. This is a new mechanical prototype: card retention, sliding force,
+pivot freedom, spring fatigue and print reliability need a physical trial
+before treating it as a finished wallet.
