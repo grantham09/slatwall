@@ -466,14 +466,16 @@ the front and travels along a narrow **arc slot**, following the sketch.
 
 ![Native wallet arc slot and thumb button](docs/parametric_wallet_front.png)
 
-The rocker has one step per card across the stack. The overall lift spread
-stays constant as capacity changes, so fewer cards have a larger stagger:
+The rocker has one step per card across the stack. The **button-side card
+rises least**, and each card behind it rises farther, exposing the card
+faces from the button side. The default overall lift spread is **18.35 mm**.
+It stays constant as capacity changes, so fewer cards have a larger stagger:
 
 | Cards | Case depth, excluding button/clip | Stagger between adjacent raised cards |
 | --- | --- | --- |
-| 3 | 7.0 mm | 11.5 mm |
-| 6 | 9.4 mm | 4.6 mm |
-| 9 | 11.8 mm | 2.9 mm |
+| 3 | 7.0 mm | 9.2 mm |
+| 6 | 9.4 mm | 3.7 mm |
+| 9 | 11.8 mm | 2.3 mm |
 
 Every staggered finger has a **curved card-contact end**, with an **8 mm
 radius** (`lifter_end_radius`), following the sketch's repeated curves.
@@ -519,18 +521,23 @@ top catches retain the cards.
 
 The stack can move in depth, so actual card thickness and position can
 change which lifting step a card contacts. Match `--card-thickness` to your
-cards and check the stagger with a print. Lift heights below describe the
-intended positions; they do not guarantee the same fan for every stack
-position.
+cards and check the stagger with a print. The inspection cards are
+positioned against the **button-side front wall**; this is the intended
+stack position for the reversed fan. Shifting the stack rearward can make
+adjacent cards contact the same higher step.
 
 The thumb button rotates the internal cam through 55 degrees. At full
-travel, cards rise about 7.2–30.2 mm. The rounded ends reduce each card's
-rise by about 3.1 mm compared with the square contact corners. Slide the
-button back down the arc before inserting cards. The mechanism is manually
-returned; there is no automatic return spring. The pivot end swings through
-the floor opening, reaching about 1.5 mm below the case during travel.
+travel, cards rise about **11.8–30.2 mm**, from front to back. The button is
+lower and closer to the pivot (`button_x=2.7`, `button_z=5.0`), with a
+**3.2 mm stem** embedded farther into the short front finger. The button
+travels about **17.6 mm** along its arc. The shorter lever trades thumb
+travel for greater operating force, which needs checking with a print.
+Slide the button back down the arc before inserting cards. The mechanism
+is manually returned; there is no automatic return spring. The pivot end
+swings through the floor opening, reaching about 1.5 mm below the case during
+travel.
 
-![Six cards raised at staggered heights](docs/parametric_wallet_raised.png)
+![Button-side view of six cards at staggered heights](docs/parametric_wallet_raised.png)
 
 ### Optional fixed Pebblebee card slot
 
@@ -635,7 +642,8 @@ spans that need inspection in the slicer.
 
 Checks cover all seven card capacities, the lifter's swept travel, actual
 cam contact heights, curved-profile pivot backing, larger stagger for fewer
-cards, 0.76 mm stock positioned against the back, a clear card chamber and
+cards, 0.76 mm stock positioned against the button-side wall, a supported
+button neck, a clear card chamber and
 continuous front wall, both clip mounts at
 3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
 room for the lips to open, flush exterior faces and corner profiles, and

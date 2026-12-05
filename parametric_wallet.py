@@ -44,15 +44,15 @@ class WalletParameters:
     radial_clearance: float = 0.30
     travel_degrees: float = 55.0
     longest_toe_x: float = -23.0
-    shortest_toe_x: float = 5.0
+    shortest_toe_x: float = -0.6
     lifter_end_radius: float = 8.0
     lifter_flat_fraction: float = 0.20
-    button_x: float = -13.0
-    button_z: float = 8.0
+    button_x: float = 2.7
+    button_z: float = 5.0
     button_width: float = 8.0
     button_height: float = 5.0
     button_thickness: float = 1.2
-    button_stem_diameter: float = 2.4
+    button_stem_diameter: float = 3.2
     top_catches: bool = True
     catch_thickness: float = 0.8
     catch_length: float = 18.0
@@ -175,7 +175,9 @@ class WalletParameters:
         return self.height-1.8-rise
 
     def toe_x(self, index):
-        return self.longest_toe_x+(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
+        # Front (button side) rises least; each card behind it rises farther,
+        # exposing its face above the card in front.
+        return self.shortest_toe_x-(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
 
 
 @dataclass
@@ -355,7 +357,7 @@ def make_lifter(p):
         p.pivot_x, p.card_front_y-.1, p.pivot_z,
         p.pin_diameter/2+p.radial_clearance, p.card_back_y-p.card_front_y+.2)
     stem = y_cylinder(p.button_x, -p.axial_clearance, p.button_z,
-                      p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.2)
+                      p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.4)
     button = Pos(p.button_x, 0, p.button_z)*y_extrude(
         RectangleRounded(p.button_width, p.button_height, p.button_height/2-.1),
         -p.axial_clearance-p.button_thickness, p.button_thickness)
@@ -380,7 +382,7 @@ def make_cards(p, angle=0):
     for i, lift in enumerate(card_lifts(p, angle)):
         card = Pos(0, 0, p.card_rest_z+lift+p.card_height/2)*y_extrude(
             RectangleRounded(p.card_width, p.card_height, p.card_corner_radius),
-            p.card_front_y+p.axial_clearance+i*p.card_thickness, p.card_thickness-.04)
+            p.front_wall+i*p.card_thickness, p.card_thickness-.04)
         card.label, card.color = f'Inspection only - card {i+1}', Color(.8, .8, .85)
         cards.append(card)
     return cards
@@ -573,9 +575,11 @@ def export_design(p, clip_style, output):
                                'moves_with_lifter': False},
               'lifter_travel_degrees': p.travel_degrees,
               'lifter_card_contact_radius_mm': p.lifter_end_radius,
+              'fan_view_side': 'button side; front card lowest, rear card highest',
+              'button_arc_length_mm': radians(p.travel_degrees)*p.button_radius,
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
-              'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[0]
-                                      -card_lifts(p, p.travel_degrees)[-1])/(p.card_count-1),
+              'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[-1]
+                                      -card_lifts(p, p.travel_degrees)[0])/(p.card_count-1),
               'retention': {'type': 'curved top-corner catches' if p.top_catches else 'none',
                             'beam_thickness_mm': p.catch_thickness if p.top_catches else None,
                             'arm_length_mm': p.catch_length if p.top_catches else None,

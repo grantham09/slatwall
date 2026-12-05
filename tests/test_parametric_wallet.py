@@ -92,14 +92,24 @@ class NativeWalletTests(unittest.TestCase):
             p = self.plain[n].parameters
             values = wallet.card_lifts(p, p.travel_degrees)
             self.assertEqual(len(values), n)
-            self.assertTrue(all(a > b for a, b in zip(values, values[1:])))
+            self.assertTrue(all(a < b for a, b in zip(values, values[1:])))
             self.assertGreater(min(values)-p.top_recess, 5)
-            spans.append(values[0]-values[-1])
-            gaps.append((values[0]-values[-1])/(n-1))
+            spans.append(values[-1]-values[0])
+            gaps.append((values[-1]-values[0])/(n-1))
             np.testing.assert_allclose(wallet.card_lifts(p, 0), np.zeros(n), atol=1e-8)
         np.testing.assert_allclose(spans, np.full(7, spans[0]))
         self.assertTrue(all(a > b for a, b in zip(gaps, gaps[1:])))
         self.assertAlmostEqual(gaps[0]/gaps[-1], 4)
+        self.assertAlmostEqual(spans[0], 18.3490, places=4)
+
+    def test_inward_button_has_a_supported_neck_on_the_short_front_finger(self):
+        for n, build in self.plain.items():
+            with self.subTest(cards=n):
+                p = build.parameters
+                neck_surround = wallet.y_cylinder(p.button_x, p.card_front_y, p.button_z,
+                    p.button_stem_diameter/2+.8, p.card_thickness)
+                self.assertAlmostEqual(volume_common(build.lifter, neck_surround),
+                                       neck_surround.volume, places=5)
 
     def test_real_cam_contacts_the_predicted_card_bottoms(self):
         for n in (3, 9):
@@ -107,6 +117,8 @@ class NativeWalletTests(unittest.TestCase):
             p = build.parameters
             for angle in (0, p.travel_degrees/4, p.travel_degrees/2, p.travel_degrees):
                 moved = wallet.lift_location(p, angle)*build.lifter
+                for card in wallet.make_cards(p, angle):
+                    self.assertLess(abs(volume_common(moved, card)), 1e-6)
                 for i, lift in enumerate(wallet.card_lifts(p, angle)):
                     # Independently slice the solid at each card's centre.
                     slab = Pos(-50, p.card_front_y+(i+.5)*p.card_thickness-.05, -2)*Box(
@@ -185,7 +197,7 @@ class NativeWalletTests(unittest.TestCase):
                         for lift in (0, 1, 2, 4, 10, 34):
                             self.assertLess(abs(volume_common(opened, Pos(0, 0, lift)*card)), 1e-6)
 
-    def test_standard_stock_fan_heights_when_positioned_against_the_back(self):
+    def test_standard_stock_fan_heights_when_positioned_against_the_button_side(self):
         # Nominal 0.76 mm ID-1 cards are thinner than the default 0.8 mm
         # cam pitch. Their highest support must still be the intended step.
         actual_thickness = .76
@@ -193,7 +205,7 @@ class NativeWalletTests(unittest.TestCase):
             build = self.plain[n]
             p = build.parameters
             moved = wallet.lift_location(p, p.travel_degrees)*build.lifter
-            front = p.back_inner_y-n*actual_thickness
+            front = p.front_wall
             for i, lift in enumerate(wallet.card_lifts(p, p.travel_degrees)):
                 slab = Pos(-50, front+i*actual_thickness+.01, -2)*Box(
                     100, actual_thickness-.02, 150,
@@ -277,6 +289,7 @@ class NativeExportTests(unittest.TestCase):
                 self.assertEqual(len(pla.split(repair=False)), len(meshes)-int(style == 'mixed'))
                 self.assertEqual(report['card_count'], 6)
                 self.assertEqual(report['lifter_card_contact_radius_mm'], 8)
+                self.assertGreater(report['neighbor_stagger_mm'], 0)
                 self.assertEqual(report['retention']['type'], 'curved top-corner catches')
                 self.assertFalse(report['retention']['front_alignment_spring'])
 
