@@ -9,7 +9,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from build123d import Align, Box, Pos, RectangleRounded
+from build123d import Align, Box, Mesher, Pos, RectangleRounded
 import trimesh
 
 import parametric_wallet as wallet
@@ -59,6 +59,9 @@ class TrackerGeometryTests(unittest.TestCase):
             with self.subTest(cards=p.card_count, clip=build.clip_style):
                 self.assertTrue(build.case.is_valid)
                 self.assertEqual(len(build.case.solids()), 1)
+                mesher = Mesher()
+                mesher.add_shape(build.case, linear_deflection=.01)
+                self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
                 self.assertEqual(len(build.parts), 2 if build.clip_style == 'none' else 20)
                 tracker = wallet.make_tracker_card(p)
                 for shape in build.parts:
@@ -130,7 +133,7 @@ class TrackerGeometryTests(unittest.TestCase):
                     self.assertLess(abs(outside.volume if outside else 0), 1e-6)
                     skin = Pos(sign*(p.outer_width/2-.05),
                         (p.tracker_front_y+p.tracker_back_y)/2, p.catch_base_z+6)*Box(
-                            .08, p.tracker_thickness-.1, .2)
+                            .08, p.tracker_thickness-2*(p.rim_radius+.05), .2)
                     self.assertAlmostEqual(common_volume(build.case, skin), skin.volume, places=5)
 
     def test_measured_tracker_thickness_changes_only_the_fixed_compartment(self):
@@ -144,6 +147,9 @@ class TrackerGeometryTests(unittest.TestCase):
                 self.assertLess(abs(common_volume(build.case, tracker)), 1e-6)
                 old_lifter = self.plain[6].lifter
                 self.assertAlmostEqual(common_volume(old_lifter, build.lifter), old_lifter.volume, places=5)
+                mesher = Mesher()
+                mesher.add_shape(build.case, linear_deflection=.01)
+                self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
 
 
 class TrackerExportTests(unittest.TestCase):

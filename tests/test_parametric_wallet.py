@@ -54,6 +54,9 @@ class NativeWalletTests(unittest.TestCase):
                             align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertGreater(volume_common(build.lifter, bed), 1)
                 self.assertAlmostEqual(build.case.bounding_box().size.Z, p.height, places=5)
+                mesher = Mesher()
+                mesher.add_shape(build.case, linear_deflection=.01)
+                self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
 
     def test_every_card_contact_end_is_rounded_and_pivot_wall_is_preserved(self):
         for n, build in self.plain.items():
@@ -102,14 +105,35 @@ class NativeWalletTests(unittest.TestCase):
         self.assertAlmostEqual(gaps[0]/gaps[-1], 4)
         self.assertAlmostEqual(spans[0], 18.3490, places=4)
 
-    def test_inward_button_has_a_supported_neck_on_the_short_front_finger(self):
+    def test_long_paddle_has_leverage_a_supported_drive_and_bed_contact(self):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
-                neck_surround = wallet.y_cylinder(p.button_x, p.card_front_y, p.button_z,
+                neck_surround = wallet.y_cylinder(p.button_drive_x, p.card_front_y, p.button_drive_z,
                     p.button_stem_diameter/2+.8, p.card_thickness)
                 self.assertAlmostEqual(volume_common(build.lifter, neck_surround),
                                        neck_surround.volume, places=5)
+                self.assertGreater(p.button_radius, 2*p.button_drive_radius)
+                thumb = Pos(p.button_x, -p.axial_clearance-p.button_thickness/2,
+                            p.button_z)*Box(3, .5, 3)
+                self.assertAlmostEqual(volume_common(build.lifter, thumb), thumb.volume, places=5)
+                bed = Pos(0, -p.axial_clearance-p.button_thickness/2, .025)*Box(80, .4, .05)
+                self.assertGreater(volume_common(build.lifter, bed), .2)
+
+    def test_case_face_perimeters_and_mouth_rims_are_rounded(self):
+        for build in [*self.plain.values(), *self.clips.values()]:
+            p = build.parameters
+            with self.subTest(cards=p.card_count, clip=build.clip_style):
+                for sign in (-1, 1):
+                    for y in (.05, p.back_outer_y-.05):
+                        corner = Pos(sign*(p.outer_width/2-.05), y, 30)*Box(.06, .06, .3)
+                        self.assertLess(abs(volume_common(build.case, corner)), 1e-6)
+                    core = Pos(sign*(p.outer_width/2-p.edge_radius-.1),
+                               p.edge_radius+.1, 30)*Box(.08, .08, .3)
+                    self.assertAlmostEqual(volume_common(build.case, core), core.volume, places=6)
+                r = p.rim_radius
+                mouth_edge = Pos(0, p.front_wall-r/8, p.height-r/8)*Box(.3, r/8, r/8)
+                self.assertLess(abs(volume_common(build.case, mouth_edge)), 1e-6)
 
     def test_real_cam_contacts_the_predicted_card_bottoms(self):
         for n in (3, 9):
@@ -145,7 +169,7 @@ class NativeWalletTests(unittest.TestCase):
                     self.assertLess(abs(volume_common(build.case, lower_edge)), 1e-6)
                     beam = Pos(sign*(p.outer_width/2-p.catch_thickness/2),
                         (p.card_front_y+p.card_back_y)/2, p.catch_base_z+6)*Box(
-                            p.catch_thickness, n*p.card_thickness-.1, .2)
+                            p.catch_thickness, n*p.card_thickness-2*(p.rim_radius+.05), .2)
                     self.assertAlmostEqual(volume_common(build.case, beam), beam.volume, places=5)
                     # Both face walls are separated from the moving arm.
                     for y in (p.front_wall+p.axial_clearance/2,

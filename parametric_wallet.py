@@ -35,6 +35,7 @@ class WalletParameters:
     side_wall: float = 2.0
     floor_thickness: float = 1.6
     corner_radius: float = 3.0
+    edge_radius: float = 0.6
     card_rest_z: float = 10.0
     top_recess: float = 1.6
     pivot_x: float = 21.0
@@ -47,10 +48,12 @@ class WalletParameters:
     shortest_toe_x: float = -0.6
     lifter_end_radius: float = 8.0
     lifter_flat_fraction: float = 0.20
-    button_x: float = 2.7
-    button_z: float = 5.0
-    button_width: float = 8.0
-    button_height: float = 5.0
+    button_x: float = -22.0
+    button_z: float = 3.7
+    button_width: float = 10.0
+    button_height: float = 7.4
+    button_drive_x: float = 2.7
+    button_drive_z: float = 5.0
     button_thickness: float = 1.2
     button_stem_diameter: float = 3.2
     top_catches: bool = True
@@ -66,6 +69,8 @@ class WalletParameters:
             raise ValueError('card_count must be an integer from 3 through 9')
         if self.card_thickness < .7:
             raise ValueError('Use at least 0.7 mm pitch for the printed stepped lifter')
+        if not isfinite(self.edge_radius) or self.edge_radius < 0:
+            raise ValueError('edge_radius must be a finite nonnegative value')
         if not isinstance(self.tracker_slot, bool):
             raise ValueError('tracker_slot must be True or False')
         if self.tracker_slot:
@@ -101,8 +106,10 @@ class WalletParameters:
         if (abs(self.longest_toe_x) >= self.card_width/2
                 or self.pivot_x+self.hub_radius+self.radial_clearance >= self.inner_width/2):
             raise ValueError('The card cavity must contain the lifter and its pivot clearance')
-        if self.button_z+self.button_stem_diameter/2 > self.card_rest_z:
+        if self.button_drive_z+self.button_stem_diameter/2 > self.card_rest_z:
             raise ValueError('The thumb-button stem must stay below the resting cards')
+        if self.button_z-self.button_height/2 < -1e-6:
+            raise ValueError('The thumb paddle must not extend below the print bed')
 
     @property
     def inner_width(self):
@@ -152,6 +159,21 @@ class WalletParameters:
     @property
     def button_home_angle(self):
         return degrees(atan2(self.button_z-self.pivot_z, self.button_x-self.pivot_x))
+
+    @property
+    def button_drive_radius(self):
+        return ((self.button_drive_x-self.pivot_x)**2+(self.button_drive_z-self.pivot_z)**2)**.5
+
+    @property
+    def button_drive_home_angle(self):
+        return degrees(atan2(self.button_drive_z-self.pivot_z, self.button_drive_x-self.pivot_x))
+
+    @property
+    def rim_radius(self):
+        widths = [self.front_wall, self.back_wall, self.catch_thickness]
+        if self.tracker_slot:
+            widths.extend((self.tracker_thickness, self.tracker_divider))
+        return min(self.edge_radius/4, min(widths)/4)
 
     @property
     def lifter_tip_x(self):
@@ -218,8 +240,8 @@ def y_cylinder(x, y, z, radius, length):
 
 
 def make_button_slot(p):
-    r, half = p.button_radius, p.button_stem_diameter/2+p.radial_clearance
-    first, last = p.button_home_angle-p.travel_degrees, p.button_home_angle
+    r, half = p.button_drive_radius, p.button_stem_diameter/2+p.radial_clearance
+    first, last = p.button_drive_home_angle-p.travel_degrees, p.button_drive_home_angle
     def point(radius, angle):
         a = radians(angle)
         return (p.pivot_x+radius*cos(a), p.pivot_z+radius*sin(a))
@@ -321,8 +343,58 @@ def make_case(p):
     axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
                       p.back_inner_y+pivot_wall/2-p.front_wall/2)
     case = case.fuse(axle)
+    case = round_case_edges(case, p)
     case.label, case.color = 'PLA - Native parametric wallet case', Color(.43, .61, .75)
     return case
+
+
+def round_case_edges(case, p):
+    """Soften face perimeters, exposed side edges and accessible opening rims.
+
+    Convex edges remove material when rounded, preserving the movement gaps.
+    The axle and internal floor clearances retain their functional geometry.
+    """
+    if p.edge_radius == 0:
+        return case
+    caps = [edge for edge in case.edges() if edge.bounding_box().size.Y < 1e-5
+            and (abs(edge.center().Y) < 1e-5 or abs(edge.center().Y-p.back_outer_y) < 1e-5)]
+    case = fillet(caps, min(p.edge_radius, .45*min(p.front_wall, p.back_wall)))
+    slot = make_button_slot(p).bounding_box()
+    mouth_planes = [p.front_wall, p.back_inner_y]
+    if p.tracker_slot:
+        mouth_planes.extend((p.tracker_front_y, p.tracker_back_y))
+
+    def on_outer_profile(point):
+        x, z, half, r, height = abs(point.X), point.Z, p.outer_width/2, p.corner_radius, p.height
+        side = r-1e-5 <= z <= height-r+1e-5 and abs(x-half) < 1e-5
+        corner = (z >= height-r-1e-5 and x >= half-r-1e-5
+                  and abs((x-half+r)**2+(z-height+r)**2-r*r) < 1e-4)
+        top = abs(z-height) < 1e-5 and x <= half-r+1e-5
+        return side or corner or top
+
+    face_map = {}
+    for face in case.faces():
+        for edge in face.edges():
+            face_map.setdefault(edge, []).append(face)
+    exposed = []
+    for edge, faces in face_map.items():
+        if len(faces) != 2:
+            continue
+        point = edge.position_at(.5)
+        n1, n2 = (face.normal_at(point) for face in faces)
+        if n1.dot(n2) > .99999:
+            continue  # Already tangent, including the large outer rounds.
+        mouth = (point.Z > p.catch_base_z+1.5
+                 and any(abs(point.Y-y) < 1e-5 for y in mouth_planes))
+        drive_rim = (abs(point.Y-p.front_wall) < 1e-5
+                     and slot.min.X-1e-5 <= point.X <= slot.max.X+1e-5
+                     and slot.min.Z-1e-5 <= point.Z <= slot.max.Z+1e-5)
+        if not (on_outer_profile(point) or mouth or drive_rim):
+            continue
+        if case.is_inside(point+(n1-n2).normalized()*.002):
+            continue  # Concave fillets would add material into a clearance.
+        exposed.append(edge)
+    return fillet(exposed, p.rim_radius) if exposed else case
 
 
 def lifter_profile(p, index):
@@ -356,11 +428,17 @@ def make_lifter(p):
     cam = fingers[0].fuse(*fingers[1:])-y_cylinder(
         p.pivot_x, p.card_front_y-.1, p.pivot_z,
         p.pin_diameter/2+p.radial_clearance, p.card_back_y-p.card_front_y+.2)
-    stem = y_cylinder(p.button_x, -p.axial_clearance, p.button_z,
+    stem = y_cylinder(p.button_drive_x, -p.axial_clearance, p.button_drive_z,
                       p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.4)
-    button = Pos(p.button_x, 0, p.button_z)*y_extrude(
-        RectangleRounded(p.button_width, p.button_height, p.button_height/2-.1),
+    # The paddle shares the old button's depth and carries the thumb force
+    # farther from the pivot, outside the card chamber.
+    paddle_width = abs(p.button_x-p.button_drive_x)+p.button_width
+    button = Pos((p.button_x+p.button_drive_x)/2, 0, p.button_z)*y_extrude(
+        RectangleRounded(paddle_width, p.button_height, p.button_height/2-.1),
         -p.axial_clearance-p.button_thickness, p.button_thickness)
+    if p.edge_radius:
+        caps = [edge for edge in button.edges() if edge.bounding_box().size.Y < 1e-5]
+        button = fillet(caps, min(p.edge_radius/2, p.button_thickness*.4))
     cam = cam.fuse(stem, button)
     cam.label, cam.color = 'PLA - Curved staggered lifter and thumb button', Color(.90, .65, .20)
     return cam
@@ -577,6 +655,10 @@ def export_design(p, clip_style, output):
               'lifter_card_contact_radius_mm': p.lifter_end_radius,
               'fan_view_side': 'button side; front card lowest, rear card highest',
               'button_arc_length_mm': radians(p.travel_degrees)*p.button_radius,
+              'button_lever_radius_mm': p.button_radius,
+              'drive_slot_arc_length_mm': radians(p.travel_degrees)*p.button_drive_radius,
+              'case_edge_radius_mm': p.edge_radius,
+              'case_rim_radius_mm': p.rim_radius,
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
               'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[-1]
                                       -card_lifts(p, p.travel_degrees)[0])/(p.card_count-1),
