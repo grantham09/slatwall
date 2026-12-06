@@ -44,16 +44,14 @@ class WalletParameters:
     pin_diameter: float = 2.4
     radial_clearance: float = 0.30
     travel_degrees: float = 55.0
-    longest_toe_x: float = -23.0
-    shortest_toe_x: float = -0.6
+    longest_toe_x: float = -26.5
+    shortest_toe_x: float = -4.1
     lifter_end_radius: float = 8.0
     lifter_flat_fraction: float = 0.20
-    button_x: float = -22.0
-    button_z: float = 3.7
-    button_width: float = 10.0
-    button_height: float = 7.4
-    button_drive_x: float = 2.7
-    button_drive_z: float = 5.0
+    button_x: float = -0.8
+    button_z: float = 5.0
+    button_width: float = 8.0
+    button_height: float = 5.0
     button_thickness: float = 1.2
     button_stem_diameter: float = 3.2
     top_catches: bool = True
@@ -106,10 +104,10 @@ class WalletParameters:
         if (abs(self.longest_toe_x) >= self.card_width/2
                 or self.pivot_x+self.hub_radius+self.radial_clearance >= self.inner_width/2):
             raise ValueError('The card cavity must contain the lifter and its pivot clearance')
-        if self.button_drive_z+self.button_stem_diameter/2 > self.card_rest_z:
+        if self.button_z+self.button_stem_diameter/2 > self.card_rest_z:
             raise ValueError('The thumb-button stem must stay below the resting cards')
         if self.button_z-self.button_height/2 < -1e-6:
-            raise ValueError('The thumb paddle must not extend below the print bed')
+            raise ValueError('The thumb button must not extend below the print bed')
 
     @property
     def inner_width(self):
@@ -159,14 +157,6 @@ class WalletParameters:
     @property
     def button_home_angle(self):
         return degrees(atan2(self.button_z-self.pivot_z, self.button_x-self.pivot_x))
-
-    @property
-    def button_drive_radius(self):
-        return ((self.button_drive_x-self.pivot_x)**2+(self.button_drive_z-self.pivot_z)**2)**.5
-
-    @property
-    def button_drive_home_angle(self):
-        return degrees(atan2(self.button_drive_z-self.pivot_z, self.button_drive_x-self.pivot_x))
 
     @property
     def rim_radius(self):
@@ -240,8 +230,8 @@ def y_cylinder(x, y, z, radius, length):
 
 
 def make_button_slot(p):
-    r, half = p.button_drive_radius, p.button_stem_diameter/2+p.radial_clearance
-    first, last = p.button_drive_home_angle-p.travel_degrees, p.button_drive_home_angle
+    r, half = p.button_radius, p.button_stem_diameter/2+p.radial_clearance
+    first, last = p.button_home_angle-p.travel_degrees, p.button_home_angle
     def point(radius, angle):
         a = radians(angle)
         return (p.pivot_x+radius*cos(a), p.pivot_z+radius*sin(a))
@@ -428,13 +418,10 @@ def make_lifter(p):
     cam = fingers[0].fuse(*fingers[1:])-y_cylinder(
         p.pivot_x, p.card_front_y-.1, p.pivot_z,
         p.pin_diameter/2+p.radial_clearance, p.card_back_y-p.card_front_y+.2)
-    stem = y_cylinder(p.button_drive_x, -p.axial_clearance, p.button_drive_z,
+    stem = y_cylinder(p.button_x, -p.axial_clearance, p.button_z,
                       p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.4)
-    # The paddle shares the old button's depth and carries the thumb force
-    # farther from the pivot, outside the card chamber.
-    paddle_width = abs(p.button_x-p.button_drive_x)+p.button_width
-    button = Pos((p.button_x+p.button_drive_x)/2, 0, p.button_z)*y_extrude(
-        RectangleRounded(paddle_width, p.button_height, p.button_height/2-.1),
+    button = Pos(p.button_x, 0, p.button_z)*y_extrude(
+        RectangleRounded(p.button_width, p.button_height, p.button_height/2-.1),
         -p.axial_clearance-p.button_thickness, p.button_thickness)
     if p.edge_radius:
         caps = [edge for edge in button.edges() if edge.bounding_box().size.Y < 1e-5]
@@ -656,7 +643,7 @@ def export_design(p, clip_style, output):
               'fan_view_side': 'button side; front card lowest, rear card highest',
               'button_arc_length_mm': radians(p.travel_degrees)*p.button_radius,
               'button_lever_radius_mm': p.button_radius,
-              'drive_slot_arc_length_mm': radians(p.travel_degrees)*p.button_drive_radius,
+              'longest_lifter_wall_gap_mm': p.inner_width/2+p.longest_toe_x,
               'case_edge_radius_mm': p.edge_radius,
               'case_rim_radius_mm': p.rim_radius,
               'card_lifts_mm': card_lifts(p, p.travel_degrees),

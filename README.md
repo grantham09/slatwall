@@ -461,9 +461,9 @@ reliability; the assembled wallet still needs a physical trial.
 It does not import the Cascade STL. Set `WalletParameters(card_count=3)`
 through `card_count=9`, or use `--cards` on the command line.
 
-The card-contact fingers are inside the case. A rounded thumb paddle
-extends across the lower button face, projecting **1.5 mm** from the front.
-Its drive stem travels along a narrow **arc slot**.
+The card-contact fingers are inside the case. A compact, rounded
+**8 × 5 mm thumb button** projects **1.5 mm** from the front and travels
+along a narrow **arc slot**.
 
 ![Native wallet arc slot and thumb button](docs/parametric_wallet_front.png)
 
@@ -487,7 +487,13 @@ shortest finger's arc and the pivot before the shared rear curve begins
 (default 0.20). The base stays flat for printing, and the pivot bore retains
 at least 0.8 mm of surrounding material with the default dimensions.
 
-![Extended thumb lever and rounded card-contact fingers](docs/parametric_wallet_lifter.png)
+All the internal fingers extend **3.5 mm farther toward the left wall**.
+The longest end is at `longest_toe_x=-26.5`, leaving **0.99 mm to the inner
+side wall** at rest. The shortest end is at `shortest_toe_x=-4.1`. Extending
+every finger equally preserves the overall stagger and lifts all cards
+about 2.9 mm farther at full opening.
+
+![Extended internal lifter and compact button](docs/parametric_wallet_lifter.png)
 
 Defaults fit nominal **53.98 × 85.6 mm ID-1 cards**, with **0.8 mm pitch**
 per card. The case is about **59 × 97.2 mm** in width and height. Adjust
@@ -498,7 +504,7 @@ The case has **3 mm outline corners** (`corner_radius`) and **0.6 mm 3D
 rounds** on the front/back face perimeters (`edge_radius`). Smaller
 **0.15 mm rounds** soften the accessible mouth rims, release edges and
 tracker finger notch. Functional axle and internal floor clearances keep
-their dimensions. The thumb paddle also has rounded face edges. Set
+their dimensions. The thumb button also has rounded face edges. Set
 `edge_radius=0` to disable the 3D edge rounds.
 
 Two **curved catches at the top corners** retain the cards, following the
@@ -535,16 +541,12 @@ stack position for the reversed fan. Shifting the stack rearward can make
 adjacent cards contact the same higher step.
 
 The thumb button rotates the internal cam through 55 degrees. At full
-travel, cards rise about **11.8–30.2 mm**, from front to back. The paddle
-reaches toward the left side wall (`button_x=-22`, `button_z=3.7`). Its
-**43 mm lever radius** is about **2.34 times** the drive radius. Press near
-the outer end for greatest leverage; the nominal thumb travel is **41.3 mm**
-at full opening. The **3.2 mm drive stem** stays at `button_drive_x=2.7`,
-`button_drive_z=5.0`, with its original **17.6 mm slot arc**. This keeps the
-lever extension outside the card chamber and preserves the existing fan.
-The paddle projects 1.5 mm from the front and has a flat lower edge that
-prints on the bed. Leverage reduces ideal thumb force at
-the cost of longer travel; actual operating force needs a physical trial.
+travel, cards rise about **14.7–33.0 mm**, from front to back. The compact
+button and its **3.2 mm stem** move with the extended internal front finger
+to `button_x=-0.8`, `button_z=5.0`. The button lever radius is **21.8 mm**,
+and its full arc travel is about **21.0 mm**. Both the card-bearing arms
+and the input arm are longer, so actual operating force still needs a
+physical trial.
 Slide the button back down the arc before inserting cards. The mechanism
 is manually returned; there is no automatic return spring. The pivot end
 swings through the floor opening, reaching about 1.5 mm below the case during
@@ -646,19 +648,19 @@ With `--tracker-slot`, default export directory names end in `_tracker`
 (for example, `output/parametric_wallet/6_cards_mixed_tracker/`). Existing
 exports without the option use their original directory names.
 
-Print upright as exported. The internal rocker and outer paddle both
-start on the bed. There is no separate button support in the model.
-Inspect the short drive-stem bridge in the slicer. After cooling, gently
-free the captive lifter. Keep slicer support and brim out of the pivot, cam
-clearances, arc slot and spring gaps. The horizontal pivot has short bridge
-spans that need inspection in the slicer.
+Print upright as exported. The internal rocker starts on the bed. There
+is no modeled support under the compact button; use slicer-generated
+support as needed. After cooling, gently free the captive lifter. Keep
+slicer support and brim out of the pivot, cam clearances, arc slot and
+spring gaps. The horizontal pivot has short bridge spans that need
+inspection in the slicer.
 
 Checks cover all seven card capacities, the lifter's swept travel, actual
 cam contact heights, curved-profile pivot backing, larger stagger for fewer
 cards, 0.76 mm stock positioned against the button-side wall, a supported
-button neck, paddle bed contact and leverage, rounded outer edges, a clear
-card chamber and continuous front wall, both clip mounts at
-3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
+button neck, extended internal fingers and compact button size, rounded
+outer edges, a clear card chamber and continuous front wall, both clip
+mounts at 3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
 room for the lips to open, flush exterior faces and corner profiles, and
 watertight named export parts. Catch checks
 use rigid head positions to verify clearance; they do not simulate elastic

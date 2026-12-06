@@ -105,20 +105,25 @@ class NativeWalletTests(unittest.TestCase):
         self.assertAlmostEqual(gaps[0]/gaps[-1], 4)
         self.assertAlmostEqual(spans[0], 18.3490, places=4)
 
-    def test_long_paddle_has_leverage_a_supported_drive_and_bed_contact(self):
+    def test_extended_internal_lifter_keeps_a_compact_supported_button(self):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
-                neck_surround = wallet.y_cylinder(p.button_drive_x, p.card_front_y, p.button_drive_z,
+                neck_surround = wallet.y_cylinder(p.button_x, p.card_front_y, p.button_z,
                     p.button_stem_diameter/2+.8, p.card_thickness)
                 self.assertAlmostEqual(volume_common(build.lifter, neck_surround),
                                        neck_surround.volume, places=5)
-                self.assertGreater(p.button_radius, 2*p.button_drive_radius)
+                self.assertGreater(p.inner_width/2+p.longest_toe_x, p.radial_clearance)
+                self.assertLessEqual(p.inner_width/2+p.longest_toe_x, 1)
+                # All fingers extend internally; the spread stays unchanged.
+                self.assertAlmostEqual(p.longest_toe_x, -23-3.5)
+                self.assertAlmostEqual(p.shortest_toe_x, -.6-3.5)
                 thumb = Pos(p.button_x, -p.axial_clearance-p.button_thickness/2,
-                            p.button_z)*Box(3, .5, 3)
+                            p.button_z)*Box(3, .5, 2)
                 self.assertAlmostEqual(volume_common(build.lifter, thumb), thumb.volume, places=5)
-                bed = Pos(0, -p.axial_clearance-p.button_thickness/2, .025)*Box(80, .4, .05)
-                self.assertGreater(volume_common(build.lifter, bed), .2)
+                exterior = build.lifter & (Pos(0, -1, 5)*Box(100, 1, 20))
+                self.assertAlmostEqual(exterior.bounding_box().size.X, 8, places=5)
+                self.assertAlmostEqual(exterior.bounding_box().size.Z, 5, places=5)
 
     def test_case_face_perimeters_and_mouth_rims_are_rounded(self):
         for build in [*self.plain.values(), *self.clips.values()]:
