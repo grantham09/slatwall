@@ -570,9 +570,12 @@ option is off by default.
 
 The tracker rests on a fixed ledge at the same height as the stowed cards.
 A **0.8 mm divider** (`tracker_divider`) separates it from the card lifter.
-Its own curved top catches retain it, and a rounded notch in the rear wall
-provides finger access for manual removal and charging. The tracker stays
+The shared top corner clamps retain it. A **6 mm radius half-moon notch**
+runs through the front wall, compartment divider and rear wall, providing
+aligned finger access for manual removal and charging. The tracker stays
 at its seated height when the button raises the other cards.
+
+![Aligned half-moon notch through all three walls](docs/parametric_wallet_notch.png)
 
 ![Fixed tracker pocket with the lifting cards raised](docs/parametric_wallet_tracker.png)
 
@@ -676,7 +679,8 @@ bending. This is a new mechanical prototype: card retention, sliding force,
 pivot freedom, spring fatigue and print reliability need a physical trial
 before treating it as a finished wallet.
 
-Tracker checks cover a fixed floor and continuous divider, no contact with
-the moving lifter, stationary inspection positions, retention and removal
+Tracker checks cover a fixed floor and divider below the notch, finger
+access through all three walls at every card capacity, no contact with the
+moving lifter, stationary inspection positions, retention and removal
 clearance, different tracker thicknesses, both clip mounts, and inspection
 proxies being excluded from printing exports.

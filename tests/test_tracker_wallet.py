@@ -44,6 +44,29 @@ class TrackerOptionTests(unittest.TestCase):
         self.assertEqual(output, Path('output/parametric_wallet/4_cards_mixed_tracker'))
 
 
+class TrackerNotchTests(unittest.TestCase):
+    def test_half_moon_passes_through_every_wall_at_each_capacity(self):
+        for count in range(3, 10):
+            p = wallet.WalletParameters(card_count=count, tracker_slot=True, top_catches=False)
+            case = wallet.make_case(p)
+            self.assertTrue(case.is_valid)
+            self.assertEqual(len(case.solids()), 1)
+            walls = ((0, p.front_wall), (p.back_inner_y, p.tracker_divider),
+                     (p.rear_wall_inner_y, p.back_wall))
+            for start, thickness in walls:
+                with self.subTest(cards=count, wall_start=start):
+                    middle = start+thickness/2
+                    opening = Pos(0, middle, p.height-2.5)*Box(2, thickness-.1, 1)
+                    self.assertLess(abs(common_volume(case, opening)), 1e-6)
+                    # Preserve the circular shoulders and material below R6.
+                    for x, z in ((0, p.height-7), (8, p.height-2.5), (-8, p.height-2.5)):
+                        solid = Pos(x, middle, z)*Box(.4, thickness-.1, .4)
+                        self.assertAlmostEqual(common_volume(case, solid), solid.volume, places=6)
+            mesh = Mesher()
+            mesh.add_shape(case, linear_deflection=.01)
+            self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
+
+
 class TrackerGeometryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

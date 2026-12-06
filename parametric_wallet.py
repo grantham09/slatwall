@@ -322,9 +322,8 @@ def make_case(p):
             p.inner_width, p.tracker_back_y-p.tracker_front_y, p.height,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = case-pocket
-        # Rear thumb access for manually removing the tracker to charge it.
-        case = case-y_cylinder(0, p.rear_wall_inner_y-.1, p.height,
-                              6, p.back_wall+.2)
+        # Align finger access through the front, divider and rear walls.
+        case = case-y_cylinder(0, -.1, p.height, 6, p.back_outer_y+.2)
     # Open the floor around the moving comb. Its bottom prints directly on
     # the bed, rather than starting with a long unsupported internal arm.
     for i in range(p.card_count):
