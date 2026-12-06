@@ -13,7 +13,7 @@ import json
 
 from build123d import (
     Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
-    Mesher, Plane, Polygon, Polyline, Pos, RectangleRounded, Rot, Shape,
+    Mesher, Plane, Polygon, Polyline, Pos, Rectangle, RectangleRounded, Rot, Shape,
     export_step, extrude, fillet, import_step, make_face,
 )
 
@@ -57,7 +57,9 @@ class WalletParameters:
     top_catches: bool = True
     catch_thickness: float = 0.8
     catch_length: float = 18.0
-    catch_projection: float = 1.4
+    catch_projection: float = 1.0
+    catch_outer_wall: float = 0.8
+    catch_mouth_bridge: float = 0.6
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
     tracker_divider: float = 0.8
@@ -87,6 +89,12 @@ class WalletParameters:
                 raise ValueError('Catch length must be between 12 and 30 mm')
             if not self.width_clearance/2 < self.catch_projection <= 2:
                 raise ValueError('Catch projection must overlap the card edge and be at most 2 mm')
+            if self.catch_outer_wall < .8 or self.catch_mouth_bridge < .6:
+                raise ValueError('Keep at least 0.8 mm of outer wall and a 0.6 mm mouth bridge')
+            if self.catch_stop_travel < self.catch_clearance_travel+.05:
+                raise ValueError('Reduce catch projection or thickness to leave release travel')
+            if self.catch_head_top_z < self.height-2.1:
+                raise ValueError('Reduce corner_radius or increase side_wall to leave room for the catch head')
             if self.catch_base_z+1.2 >= self.catch_ramp_start_z:
                 raise ValueError('Increase catch_length to leave room for the flush retaining lip')
         if not 1 <= self.travel_degrees <= 55:
@@ -179,12 +187,48 @@ class WalletParameters:
         return self.catch_projection-self.width_clearance/2+.1
 
     @property
+    def catch_beam_inner_x(self):
+        return self.card_width/2+.1
+
+    @property
+    def catch_pocket_outer_x(self):
+        return self.outer_width/2-self.catch_outer_wall
+
+    @property
+    def catch_roof_z(self):
+        # The rounded outside outline lowers the crown at the cavity edge.
+        inset = max(0, self.corner_radius-self.side_wall)
+        crown = self.height-self.corner_radius+(self.corner_radius**2-inset**2)**.5
+        return crown-self.catch_mouth_bridge
+
+    @property
+    def catch_head_top_z(self):
+        return self.catch_roof_z-1.1
+
+    @property
+    def catch_head_outer_x(self):
+        return self.catch_beam_inner_x+self.catch_thickness-.3
+
+    @property
+    def catch_stop_travel(self):
+        # Conservative clearance at the head's bounding corner, including
+        # both the sloped ceiling and the offset of the rounded outer skin.
+        roof_x = min(self.catch_pocket_outer_x,
+                     self.inner_width/2+self.catch_roof_z-self.catch_head_top_z)
+        radius = max(0, self.corner_radius-self.catch_outer_wall)
+        dz = max(0, self.catch_head_top_z-(self.height-self.corner_radius))
+        round_x = (self.outer_width/2-self.corner_radius
+                   +max(0, radius*radius-dz*dz)**.5)
+        beam_travel = self.catch_pocket_outer_x-self.catch_beam_inner_x-self.catch_thickness
+        return min(beam_travel, min(roof_x, round_x)-self.catch_head_outer_x)
+
+    @property
     def catch_ramp_start_z(self):
         # Equally spaced Bezier heights make Z linear. This rise keeps the
         # maximum inward overhang below 1 mm per mm of height (45 degrees).
-        reach = self.side_wall-self.catch_thickness+self.catch_projection
+        reach = self.catch_beam_inner_x-(self.inner_width/2-self.catch_projection)
         rise = max(2.2, 1.5*reach+.1)
-        return self.height-1.8-rise
+        return self.height-2.5-rise
 
     def toe_x(self, index):
         # Front (button side) rises least; each card behind it rises farther,
@@ -248,51 +292,61 @@ def make_button_slot(p):
 
 
 def make_top_catch(p, sign, front_y=None, back_y=None):
-    """Flexible retaining lip with its outside flush to the case outline.
+    """Internal cantilever with a rounded head below the continuous mouth.
 
-    The lower ramp opens the catch as the lifter raises the card corners;
-    the upper curve guides cards back in. The root prints into the side wall.
+    A blind pocket behind the tongue provides travel and an outward stop.
+    The tongue clears the stored card; only insertion/removal bends it.
     """
     inner = p.inner_width/2
-    outer, nose = p.outer_width/2, inner-p.catch_projection
-    beam_inner = outer-p.catch_thickness
-    root, top = p.catch_base_z, p.height
-    ramp_start, tip_z = p.catch_ramp_start_z, top-1.8
+    nose = inner-p.catch_projection
+    beam_inner = p.catch_beam_inner_x
+    beam_outer = beam_inner+p.catch_thickness
+    head_outer = p.catch_head_outer_x
+    root, head_top = p.catch_base_z, p.catch_head_top_z
+    ramp_start, tip_z = p.catch_ramp_start_z, p.height-2.5
     ramp_third = (tip_z-ramp_start)/3
-    # At the rounded top corner the shell is narrower than at its sides.
-    # The final intersection also handles larger configured corner radii.
-    crown_x = max(nose, min(inner, outer-p.corner_radius))
     def point(x, z):
         return (sign*x, z)
     with BuildLine() as outline:
-        Bezier(point(inner, root-.4), point(inner, root+.4),
-               point(beam_inner, root+.4), point(beam_inner, root+1.2))
-        Polyline(point(beam_inner, root+1.2), point(beam_inner, ramp_start))
+        # Complete the root blend below the pocket so the entire free beam
+        # keeps its configured wall thickness.
+        Bezier(point(inner, root-1), point(inner, root-.8),
+               point(beam_inner, root-.8), point(beam_inner, root-.2))
+        Polyline(point(beam_inner, root-.2), point(beam_inner, ramp_start))
         Bezier(point(beam_inner, ramp_start), point(beam_inner, ramp_start+ramp_third),
                point(nose, tip_z-ramp_third), point(nose, tip_z))
-        Bezier(point(nose, tip_z), point(nose, top-1),
-               point(crown_x, top-.3), point(crown_x, top))
-        Polyline(point(crown_x, top), point(outer, top),
-                 point(outer, root-.4), point(inner, root-.4))
-    envelope = Pos(0, p.height/2)*RectangleRounded(p.outer_width, p.height, p.corner_radius)
-    profile = make_face(outline.edges()) & envelope
+        Bezier(point(nose, tip_z), point(nose, head_top),
+               point(head_outer, head_top), point(head_outer, head_top-.4))
+        Polyline(point(head_outer, head_top-.4), point(beam_outer, ramp_start+.8),
+                 point(beam_outer, root-1),
+                 point(inner, root-1))
+    profile = make_face(outline.edges())
     front_y = p.card_front_y if front_y is None else front_y
     back_y = p.card_back_y if back_y is None else back_y
     return y_extrude(profile, front_y, back_y-front_y)
 
 
 def add_top_catches(case, p, slot_front=None, slot_back=None):
-    """Release the upper side walls so the catches can flex outward freely."""
+    """Put flex pockets inside the side walls, capped below the card entry."""
     if not p.top_catches:
         return case
     slot_front = p.front_wall if slot_front is None else slot_front
     slot_back = p.back_inner_y if slot_back is None else slot_back
+    radius = max(0, p.corner_radius-p.catch_outer_wall)
+    dimensions = (p.outer_width-2*p.catch_outer_wall, p.height-2*p.catch_outer_wall)
+    inset = Pos(0, p.height/2)*(RectangleRounded(*dimensions, radius) if radius else Rectangle(*dimensions))
     for sign in (-1, 1):
         inner = p.inner_width/2
-        x = inner-.05 if sign == 1 else -inner-p.side_wall-.1
-        release = Pos(x, slot_front, p.catch_base_z)*Box(
-            p.side_wall+.15, slot_back-slot_front, p.catch_length+.1,
-            align=(Align.MIN, Align.MIN, Align.MIN))
+        pocket_outer = p.catch_pocket_outer_x
+        # The 45-degree ceiling prints into a solid mouth bridge. The outer
+        # skin, front/back walls and top crown stay joined around the pocket.
+        profile = Polygon((sign*(p.catch_beam_inner_x-.15), p.catch_base_z),
+                          (sign*pocket_outer, p.catch_base_z),
+                          (sign*pocket_outer, p.catch_roof_z-(pocket_outer-inner)),
+                          (sign*inner, p.catch_roof_z),
+                          (sign*(p.catch_beam_inner_x-.15), p.catch_roof_z), align=None)
+        profile = profile & inset
+        release = y_extrude(profile, slot_front, slot_back-slot_front)
         case = (case-release).fuse(make_top_catch(p, sign,
             slot_front+p.axial_clearance, slot_back-p.axial_clearance))
     return case
@@ -649,16 +703,20 @@ def export_design(p, clip_style, output):
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
               'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[-1]
                                       -card_lifts(p, p.travel_degrees)[0])/(p.card_count-1),
-              'retention': {'type': 'curved top-corner catches' if p.top_catches else 'none',
+              'retention': {'type': 'internal curved catches with blind pockets' if p.top_catches else 'none',
                             'beam_thickness_mm': p.catch_thickness if p.top_catches else None,
                             'arm_length_mm': p.catch_length if p.top_catches else None,
                             'lip_projection_mm': p.catch_projection if p.top_catches else None,
                             'clearance_travel_per_side_mm': p.catch_clearance_travel if p.top_catches else None,
+                            'outer_wall_thickness_mm': p.catch_outer_wall if p.top_catches else None,
+                            'mouth_bridge_thickness_mm': p.catch_mouth_bridge if p.top_catches else None,
+                            'available_outward_travel_mm': p.catch_stop_travel if p.top_catches else None,
+                            'flex_pockets_open_at_card_entry': False,
                             'front_alignment_spring': False},
               'parts': [s.label for s in wallet.parts],
               'notes': ['Native build123d geometry; no wallet STL is imported.',
                         'Use slicer-generated support for the projecting thumb button as needed.',
-                        'Keep the top-catch release slots clear; the lips flex outward as cards pass.',
+                        'Keep the blind catch pockets clear; the tongues flex inside fixed outer walls.',
                         'The stack can move in depth; actual card thickness and position affect the stagger.',
                         'Slide the button along the arc to raise cards; return it before inserting them.',
                         'Card retention, print clearances and mechanism durability require a physical trial.']}

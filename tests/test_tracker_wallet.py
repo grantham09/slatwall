@@ -119,7 +119,7 @@ class TrackerGeometryTests(unittest.TestCase):
             for lift in (0, 2, 10, 40, 90):
                 self.assertLess(abs(common_volume(opened, Pos(0, 0, lift)*tracker)), 1e-6)
 
-    def test_tracker_catches_are_flush_with_the_same_outer_wallet_profile(self):
+    def test_tracker_catches_have_a_continuous_outer_wall_and_closed_entry_rim(self):
         for n in (3, 6, 9):
             build = self.plain[n]
             p = build.parameters
@@ -131,10 +131,16 @@ class TrackerGeometryTests(unittest.TestCase):
                                                   p.tracker_back_y-p.axial_clearance)
                     outside = catch-envelope
                     self.assertLess(abs(outside.volume if outside else 0), 1e-6)
-                    skin = Pos(sign*(p.outer_width/2-.05),
+                    skin = Pos(sign*(p.outer_width/2-p.catch_outer_wall/2),
                         (p.tracker_front_y+p.tracker_back_y)/2, p.catch_base_z+6)*Box(
-                            .08, p.tracker_thickness-2*(p.rim_radius+.05), .2)
+                            .2, p.tracker_thickness-.1, 5)
                     self.assertAlmostEqual(common_volume(build.case, skin), skin.volume, places=5)
+                    for y in (p.tracker_front_y+p.axial_clearance/2,
+                              (p.tracker_front_y+p.tracker_back_y)/2,
+                              p.tracker_back_y-p.axial_clearance/2):
+                        rim = Pos(sign*(p.inner_width/2+.2), y,
+                                  p.catch_roof_z+.15)*Box(.1, .1, .1)
+                        self.assertAlmostEqual(common_volume(build.case, rim), rim.volume, places=6)
 
     def test_measured_tracker_thickness_changes_only_the_fixed_compartment(self):
         for thickness in (2.0, 3.6):

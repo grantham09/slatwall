@@ -502,34 +502,40 @@ cards have the nominal **3.18 mm corner radius** (`card_corner_radius`).
 
 The case has **3 mm outline corners** (`corner_radius`) and **0.6 mm 3D
 rounds** on the front/back face perimeters (`edge_radius`). Smaller
-**0.15 mm rounds** soften the accessible mouth rims, release edges and
+**0.15 mm rounds** soften the accessible mouth rims, pocket edges and
 tracker finger notch. Functional axle and internal floor clearances keep
 their dimensions. The thumb button also has rounded face edges. Set
 `edge_radius=0` to disable the 3D edge rounds.
 
-Two **curved catches at the top corners** retain the cards, following the
-style of the supplied Cascade wallet. Each is integral with the PLA case:
-a **18 mm long arm with a 0.8 mm wall** leads to a rounded lip projecting
-**1.4 mm** into the mouth. Open slots separate the arms from the front and
-back walls so they can flex outward. Their roots blend into the side walls.
-The outside faces sit **flush with the side walls**, and their tops follow
-the wallet's rounded corner profile. This also applies to the tracker
-compartment's catches. The arms are slightly longer to preserve room for
-flexing below the wider retaining heads. The modeled rest position is
-flush; the arms flex outward while cards pass.
-The lower curved ramp opens the catches when the lifter raises the cards;
-the upper curve guides cards back in. The side walls below the catches are
-clear of the previous mid-height grippers.
+Two **internal curved catches** retain the cards below a continuous top
+rim. Each is integral with the PLA case: an **18 mm tongue with a 0.8 mm
+wall** bends into a blind pocket inside the side wall. A fixed **0.8 mm
+outer skin**, the front/back walls and a **0.6 mm mouth bridge** surround
+each pocket. The pocket ceiling slopes at **45 degrees** for upright
+printing. The flex gaps stop below the rim, keeping slits out of the card
+entry. The outside walls retain their rounded outline while the internal
+tongues move. The tracker compartment uses the same arrangement.
 
-![Flush flexible catches at the wallet mouth](docs/parametric_wallet_catches.png)
+The rounded heads project **1.0 mm from the cavity wall**, overlapping the
+card outline by **0.5 mm** per side. Their lower ramps open as cards lift;
+the upper curves guide cards back in. Stored cards clear both the tongues
+and heads, so they do not hold the springs bent. The fixed pocket walls
+limit outward movement. These features reduce continuous loading and
+overtravel; they do not establish PLA fatigue life or creep resistance.
 
-`catch_length`, `catch_thickness` and `catch_projection` adjust the arms and
-lips in `WalletParameters`; `top_catches=False` disables them. The default
-lips need about **1.0 mm outward movement per side** to clear a full-width
-card with 0.1 mm allowance. This is a geometric clearance, not a measured
-actuation force or fatigue rating. The internal front alignment tongue and
-its relief pocket have been removed, leaving a continuous front wall. The
-top catches retain the cards.
+![Continuous mouth rim with internal catches highlighted](docs/parametric_wallet_catches.png)
+
+![Section through the blind catch pockets and continuous outer walls](docs/parametric_wallet_retainer_section.png)
+
+`catch_length`, `catch_thickness` and `catch_projection` adjust the tongues
+and lips. `catch_outer_wall` and `catch_mouth_bridge` set the fixed skin and
+crown thicknesses. The defaults need **0.6 mm outward travel per side**
+to clear a card with 0.1 mm allowance; the pocket provides about
+**0.79 mm** of conservative clearance at the head. Parameter validation
+rejects combinations that leave too little travel. `top_catches=False`
+disables the internal catches and pockets. These are geometric clearances,
+not measured forces or fatigue ratings. The front wall and the lower card
+chamber remain smooth.
 
 ![Wallet interior with the back wall hidden](docs/parametric_wallet_inside.png)
 
@@ -652,7 +658,7 @@ Print upright as exported. The internal rocker starts on the bed. There
 is no modeled support under the compact button; use slicer-generated
 support as needed. After cooling, gently free the captive lifter. Keep
 slicer support and brim out of the pivot, cam clearances, arc slot and
-spring gaps. The horizontal pivot has short bridge spans that need
+blind flex pockets. The horizontal pivot has short bridge spans that need
 inspection in the slicer.
 
 Checks cover all seven card capacities, the lifter's swept travel, actual
@@ -660,8 +666,9 @@ cam contact heights, curved-profile pivot backing, larger stagger for fewer
 cards, 0.76 mm stock positioned against the button-side wall, a supported
 button neck, extended internal fingers and compact button size, rounded
 outer edges, a clear card chamber and continuous front wall, both clip
-mounts at 3/6/9 cards, clear catch slots, stowed rounded card corners, lip engagement,
-room for the lips to open, flush exterior faces and corner profiles, and
+mounts at 3/6/9 cards, blind flex pockets, full-thickness spring roots,
+stowed rounded card corners, lip engagement, room for the lips to open,
+continuous outer walls and entry rims, sloped pocket ceilings, and
 watertight named export parts. Catch checks
 use rigid head positions to verify clearance; they do not simulate elastic
 bending. This is a new mechanical prototype: card retention, sliding force,

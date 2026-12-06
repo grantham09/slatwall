@@ -3,6 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
 from itertools import combinations
+from math import cos, radians, sin
 from pathlib import Path
 from types import SimpleNamespace
 import os
@@ -162,7 +163,7 @@ class NativeWalletTests(unittest.TestCase):
             for card in wallet.make_cards(p, angle):
                 self.assertLess(abs(volume_common(case, card)), 1e-6)
 
-    def test_top_catches_leave_the_lower_card_edges_and_release_slots_clear(self):
+    def test_internal_catches_have_blind_flex_pockets_and_full_thickness_beams(self):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
@@ -172,34 +173,61 @@ class NativeWalletTests(unittest.TestCase):
                         (p.card_front_y+p.card_back_y)/2, p.catch_base_z/2+8)*Box(
                             .3, n*p.card_thickness, p.catch_base_z-20)
                     self.assertLess(abs(volume_common(build.case, lower_edge)), 1e-6)
-                    beam = Pos(sign*(p.outer_width/2-p.catch_thickness/2),
+                    for z in (p.catch_base_z+.1, p.catch_base_z+6):
+                        beam = Pos(sign*(p.catch_beam_inner_x+p.catch_thickness/2),
+                            (p.card_front_y+p.card_back_y)/2, z)*Box(
+                                p.catch_thickness, n*p.card_thickness-2*(p.rim_radius+.05), .1)
+                        self.assertAlmostEqual(volume_common(build.case, beam), beam.volume, places=5)
+                    # The blind pocket and face gaps leave room to bend.
+                    pocket = Pos(sign*(p.catch_beam_inner_x+p.catch_thickness+.2),
                         (p.card_front_y+p.card_back_y)/2, p.catch_base_z+6)*Box(
-                            p.catch_thickness, n*p.card_thickness-2*(p.rim_radius+.05), .2)
-                    self.assertAlmostEqual(volume_common(build.case, beam), beam.volume, places=5)
-                    # Both face walls are separated from the moving arm.
+                            .15, n*p.card_thickness-.1, 5)
+                    self.assertLess(abs(volume_common(build.case, pocket)), 1e-6)
                     for y in (p.front_wall+p.axial_clearance/2,
                               p.card_back_y+p.axial_clearance/2):
-                        gap = Pos(sign*(p.outer_width/2-p.catch_thickness/2), y, p.height-6)*Box(
+                        gap = Pos(sign*(p.catch_beam_inner_x+p.catch_thickness/2), y, p.height-6)*Box(
                             .4, p.axial_clearance-.04, 5)
                         self.assertLess(abs(volume_common(build.case, gap)), 1e-6)
+                    ceiling = Pos(sign*(p.inner_width/2+.5),
+                        (p.card_front_y+p.card_back_y)/2, p.catch_roof_z-.3)*Box(.1, .1, .1)
+                    # Stay below the rounded blend into the fixed outer skin.
+                    below_ceiling = Pos(0, 0, -.6)*ceiling
+                    self.assertAlmostEqual(volume_common(build.case, ceiling), ceiling.volume, places=6)
+                    self.assertLess(abs(volume_common(build.case, below_ceiling)), 1e-6)
 
-    def test_catches_follow_the_wallet_outline_and_have_flush_outer_faces(self):
+    def test_catches_keep_outer_walls_and_the_card_entry_continuous(self):
         parameters = [build.parameters for build in self.plain.values()]
         parameters.append(replace(parameters[0], corner_radius=4, side_wall=2.4))
         for p in parameters:
             with self.subTest(cards=p.card_count, radius=p.corner_radius, wall=p.side_wall):
+                cached = self.plain[p.card_count]
+                case = cached.case if p == cached.parameters else wallet.make_case(p)
                 envelope = Pos(0, 0, p.height/2)*wallet.y_extrude(
                     RectangleRounded(p.outer_width, p.height, p.corner_radius), 0, p.back_outer_y)
                 for sign in (-1, 1):
                     catch = wallet.make_top_catch(p, sign)
                     outside = catch-envelope
                     self.assertLess(abs(outside.volume if outside else 0), 1e-6)
-                    # Test the arm, away from its root: the outer skin must
-                    # reach the side-wall plane rather than being recessed.
-                    skin = Pos(sign*(p.outer_width/2-.05),
+                    # A fixed outer skin stays joined around the blind pocket.
+                    skin = Pos(sign*(p.outer_width/2-p.catch_outer_wall/2),
                         (p.card_front_y+p.card_back_y)/2, p.catch_base_z+6)*Box(
-                            .08, p.card_count*p.card_thickness-.1, .2)
-                    self.assertAlmostEqual(volume_common(catch, skin), skin.volume, places=5)
+                            .2, p.card_count*p.card_thickness-.1, 5)
+                    self.assertAlmostEqual(volume_common(case, skin), skin.volume, places=5)
+                    # Preserve the fixed wall through the rounded crown too.
+                    radius = p.corner_radius-p.catch_outer_wall+.1
+                    crown = Pos(sign*(p.outer_width/2-p.corner_radius+radius*cos(radians(20))),
+                                (p.card_front_y+p.card_back_y)/2,
+                                p.height-p.corner_radius+radius*sin(radians(20)))*Box(.05, .1, .05)
+                    self.assertAlmostEqual(volume_common(case, crown), crown.volume, places=6)
+                    # Check the old slit positions at the card-entry rim,
+                    # including both gaps between the spring and face walls.
+                    for y in (p.front_wall+p.axial_clearance/2,
+                              (p.card_front_y+p.card_back_y)/2,
+                              p.card_back_y+p.axial_clearance/2):
+                        entry = Pos(sign*(p.inner_width/2+.2), y,
+                                    p.catch_roof_z+.15)*Box(.1, .1, .1)
+                        self.assertAlmostEqual(volume_common(case, entry), entry.volume, places=6)
+                self.assertGreaterEqual(p.catch_stop_travel, p.catch_clearance_travel+.05)
 
     def test_top_lips_catch_card_corners_and_have_room_to_open(self):
         for n in (3, 6, 9):
@@ -319,7 +347,8 @@ class NativeExportTests(unittest.TestCase):
                 self.assertEqual(report['card_count'], 6)
                 self.assertEqual(report['lifter_card_contact_radius_mm'], 8)
                 self.assertGreater(report['neighbor_stagger_mm'], 0)
-                self.assertEqual(report['retention']['type'], 'curved top-corner catches')
+                self.assertEqual(report['retention']['type'], 'internal curved catches with blind pockets')
+                self.assertFalse(report['retention']['flex_pockets_open_at_card_entry'])
                 self.assertFalse(report['retention']['front_alignment_spring'])
 
     def test_view_uses_the_selected_exported_step(self):
