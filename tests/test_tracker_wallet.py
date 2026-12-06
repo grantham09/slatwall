@@ -119,28 +119,24 @@ class TrackerGeometryTests(unittest.TestCase):
             for lift in (0, 2, 10, 40, 90):
                 self.assertLess(abs(common_volume(opened, Pos(0, 0, lift)*tracker)), 1e-6)
 
-    def test_tracker_catches_have_a_continuous_outer_wall_and_closed_entry_rim(self):
+    def test_tracker_has_face_relief_and_continuous_side_guides(self):
         for n in (3, 6, 9):
             build = self.plain[n]
             p = build.parameters
-            envelope = Pos(0, 0, p.height/2)*wallet.y_extrude(
-                RectangleRounded(p.outer_width, p.height, p.corner_radius), 0, p.back_outer_y)
             for sign in (-1, 1):
                 with self.subTest(cards=n, side=sign):
-                    catch = wallet.make_top_catch(p, sign, p.tracker_front_y+p.axial_clearance,
-                                                  p.tracker_back_y-p.axial_clearance)
-                    outside = catch-envelope
-                    self.assertLess(abs(outside.volume if outside else 0), 1e-6)
-                    skin = Pos(sign*(p.outer_width/2-p.catch_outer_wall/2),
-                        (p.tracker_front_y+p.tracker_back_y)/2, p.catch_base_z+6)*Box(
-                            .2, p.tracker_thickness-.1, 5)
-                    self.assertAlmostEqual(common_volume(build.case, skin), skin.volume, places=5)
-                    for y in (p.tracker_front_y+p.axial_clearance/2,
-                              (p.tracker_front_y+p.tracker_back_y)/2,
-                              p.tracker_back_y-p.axial_clearance/2):
-                        rim = Pos(sign*(p.inner_width/2+.2), y,
-                                  p.catch_roof_z+.15)*Box(.1, .1, .1)
-                        self.assertAlmostEqual(common_volume(build.case, rim), rim.volume, places=6)
+                    guide = Pos(sign*(p.inner_width/2+p.side_wall/2),
+                        (p.tracker_front_y+p.tracker_back_y)/2, p.catch_base_z+8)*Box(
+                            p.side_wall-.2, p.tracker_back_y-p.tracker_front_y-.4, 10)
+                    self.assertAlmostEqual(common_volume(build.case, guide), guide.volume, places=5)
+                    mouth = Pos(sign*(p.inner_width/2+.15),
+                        (p.tracker_front_y+p.tracker_back_y)/2, p.height-1.4)*Box(
+                            .1, p.tracker_back_y-p.tracker_front_y-.4, .3)
+                    self.assertAlmostEqual(common_volume(build.case, mouth), mouth.volume, places=6)
+                    for y in ((p.back_inner_y+p.tracker_front_y)/2,
+                              p.rear_wall_inner_y+p.back_wall/2):
+                        gap = Pos(sign*p.catch_face_end_x, y, p.catch_base_z+.2)*Box(.1, .1, .1)
+                        self.assertLess(abs(common_volume(build.case, gap)), 1e-6)
 
     def test_measured_tracker_thickness_changes_only_the_fixed_compartment(self):
         for thickness in (2.0, 3.6):
