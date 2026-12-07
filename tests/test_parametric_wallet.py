@@ -184,8 +184,7 @@ class NativeWalletTests(unittest.TestCase):
             with self.subTest(cards=p.card_count, radius=p.corner_radius, wall=p.side_wall):
                 cached = self.plain[p.card_count]
                 case = cached.case if p == cached.parameters else wallet.make_case(p)
-                envelope = Pos(0, 0, p.height/2)*wallet.y_extrude(
-                    RectangleRounded(p.outer_width, p.height, p.corner_radius), 0, p.back_outer_y)
+                envelope = wallet.y_extrude(wallet.case_outline(p), 0, p.back_outer_y)
                 for sign in (-1, 1):
                     catch = wallet.make_top_catch(p, sign)
                     roll_base = p.height-p.catch_roll_radius
@@ -219,8 +218,8 @@ class NativeWalletTests(unittest.TestCase):
                 for card in cards:
                     # Rounded ID-1 corners fit below the lips at rest.
                     self.assertLess(abs(volume_common(case, card)), 1e-6)
-                    # The lips intercept a card being lifted out.
-                    self.assertGreater(volume_common(case, Pos(0, 0, 2)*card), .1)
+                    # The rounded returns intercept a card within 2 mm of lift.
+                    self.assertGreater(volume_common(case, Pos(0, 0, 2)*card), .01)
                 for sign, head in zip((-1, 1), heads):
                     for fraction in (0, .5, 1):
                         opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head

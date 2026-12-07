@@ -13,8 +13,8 @@ import json
 
 from build123d import (
     Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
-    Mesher, Plane, Polygon, Polyline, Pos, Rectangle, RectangleRounded, Rot, Shape,
-    export_step, extrude, fillet, import_step, make_face,
+    EllipticalCenterArc, Mesher, Plane, Polygon, Polyline, Pos, Rectangle,
+    RectangleRounded, Rot, Shape, export_step, extrude, fillet, import_step, make_face,
 )
 
 import magnetic_money_clip as hinged
@@ -310,31 +310,61 @@ def make_button_slot(p):
     return slot
 
 
+def top_corner_shoulder(p, sign):
+    """Quarter-ellipse shoulder, tangent to the side wall and crown top."""
+    outer = p.outer_width/2
+    roll_x = p.inner_width/2-p.catch_projection+p.catch_roll_radius
+    shoulder = min(p.corner_radius, p.catch_length)
+    return EllipticalCenterArc((sign*roll_x, p.height-shoulder),
+                               outer-roll_x, shoulder,
+                               0 if sign == 1 else 90, 90 if sign == 1 else 180)
+
+
+def case_outline(p):
+    """Use the same extended shoulder on the broad faces and side guides."""
+    if not p.top_catches:
+        return Pos(0, p.height/2)*RectangleRounded(p.outer_width, p.height, p.corner_radius)
+    half, radius = p.outer_width/2, p.corner_radius
+    roll_x = p.inner_width/2-p.catch_projection+p.catch_roll_radius
+    shoulder = min(radius, p.catch_length)
+    with BuildLine() as outline:
+        Polyline((-half, radius), (-half, p.height-shoulder))
+        top_corner_shoulder(p, -1)
+        Polyline((-roll_x, p.height), (roll_x, p.height))
+        top_corner_shoulder(p, 1)
+        Polyline((half, p.height-shoulder), (half, radius))
+        CenterArc((half-radius, radius), radius, 0, -90)
+        Polyline((half-radius, 0), (-half+radius, 0))
+        CenterArc((-half+radius, radius), radius, 270, -90)
+    return make_face(outline.edges())
+
+
 def make_top_catch(p, sign, front_y=None, back_y=None):
-    """Retaining ramp with a round crown level with the top of the case."""
+    """Sweep the outer wall into a flush crown and a round inward return."""
     inner, outer = p.inner_width/2, p.outer_width/2
     nose = inner-p.catch_projection
     root, top = p.catch_base_z, p.height
-    ramp, tip = p.catch_ramp_start_z, top-1.8
+    ramp = p.catch_ramp_start_z
     radius = p.catch_roll_radius
     roll_x, roll_z = nose+radius, top-radius
-    third = (tip-ramp)/3
+    # Bury the lower 45 degrees of the half-round in a tangent ramp. The
+    # exposed underside never grows inward faster than one mm per mm up.
+    join_x, join_z = roll_x-radius/2**.5, roll_z-radius/2**.5
+    handle = min((join_z-ramp)/3, inner-join_x)
+    shoulder = min(p.corner_radius, top-root)
     def pt(x, z):
         return (sign*x, z)
     with BuildLine() as outline:
         Polyline(pt(inner, root), pt(inner, ramp))
-        Bezier(pt(inner, ramp), pt(inner, ramp+third), pt(nose, tip-third), pt(nose, tip))
-        Polyline(pt(nose, tip), pt(nose, roll_z), pt(outer, roll_z),
-                 pt(outer, root), pt(inner, root))
-    envelope = Pos(0, p.height/2)*RectangleRounded(p.outer_width, p.height, p.corner_radius)
-    support = make_face(outline.edges()) & envelope
-    wall = (Pos(sign*(inner+p.side_wall/2), (root+top)/2)
-            * Rectangle(p.side_wall, top-root)) & envelope
-    crown = (Pos(sign*roll_x, roll_z)*Circle(radius)
-             & Pos(sign*roll_x, roll_z+radius/2)*Rectangle(2*radius, radius))
-    profile = support+wall+crown
-    front_y = p.front_wall if front_y is None else front_y
-    back_y = p.rear_wall_inner_y if back_y is None else back_y
+        Bezier(pt(inner, ramp), pt(inner, ramp+(join_z-ramp)/3),
+               pt(join_x+handle, join_z-handle), pt(join_x, join_z))
+        CenterArc(pt(roll_x, roll_z), radius,
+                  225 if sign == 1 else -45, -135*sign)
+        top_corner_shoulder(p, sign)
+        Polyline(pt(outer, top-shoulder), pt(outer, root), pt(inner, root))
+    profile = make_face(outline.edges())
+    front_y = 0 if front_y is None else front_y
+    back_y = p.back_outer_y if back_y is None else back_y
     return y_extrude(profile, front_y, back_y-front_y)
 
 
@@ -361,16 +391,15 @@ def add_top_catches(case, p, slot_front=None, slot_back=None):
     """Fuse the noses to full side walls; the face cuts release the corners."""
     if not p.top_catches:
         return case
-    slot_front = p.front_wall if slot_front is None else slot_front
-    slot_back = p.rear_wall_inner_y if slot_back is None else slot_back
+    slot_front = 0 if slot_front is None else slot_front
+    slot_back = p.back_outer_y if slot_back is None else slot_back
     for sign in (-1, 1):
         case = case.fuse(make_top_catch(p, sign, slot_front, slot_back))
     return case
 
 
 def make_case(p):
-    outer = RectangleRounded(p.outer_width, p.height, p.corner_radius)
-    case = Pos(0, 0, p.height/2)*y_extrude(outer, 0, p.back_outer_y)
+    case = y_extrude(case_outline(p), 0, p.back_outer_y)
     cavity = Pos(-p.inner_width/2, p.front_wall, p.floor_thickness)*Box(
         p.inner_width, p.back_inner_y-p.front_wall, p.height,
         align=(Align.MIN, Align.MIN, Align.MIN))
@@ -418,47 +447,52 @@ def make_case(p):
     axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
                       p.back_inner_y+pivot_wall/2-p.front_wall/2)
     case = case.fuse(axle)
-    case = round_case_edges(case, p)
+    case = round_case_outer_edges(case, p)
+    cutters = []
     if p.top_catches:
         faces = [(-.1, p.front_wall+.2), (p.rear_wall_inner_y-.1, p.back_wall+.2)]
-        cutters = []
         for front, depth in faces:
             for sign in (-1, 1):
                 cut = make_face_relief(p, sign, front, depth)
                 cutters.append(cut)
                 case = case-cut
-        if p.edge_radius:
-            face_map = {}
-            for face in case.faces():
-                for edge in face.edges():
-                    face_map.setdefault(edge, []).append(face)
-            rims = []
-            for edge, neighbors in face_map.items():
-                if len(neighbors) != 2:
-                    continue
-                point = edge.position_at(.5)
-                if not any(cut.is_inside(point, tolerance=1e-5) for cut in cutters):
-                    continue
-                n1, n2 = (face.normal_at(point) for face in neighbors)
-                if n1.dot(n2) < .99999:
-                    rims.append(edge)
-            if rims:
-                case = fillet(rims, min(p.rim_radius, p.catch_face_gap/4))
+    # Separate the central opening rim from the moving corner flanges
+    # before applying its small round.
+    case = round_case_edges(case, p, cutters)
+    if p.top_catches and p.edge_radius:
+        face_map = {}
+        for face in case.faces():
+            for edge in face.edges():
+                face_map.setdefault(edge, []).append(face)
+        rims = []
+        for edge, neighbors in face_map.items():
+            if len(neighbors) != 2:
+                continue
+            point = edge.position_at(.5)
+            if not any(cut.is_inside(point, tolerance=1e-5) for cut in cutters):
+                continue
+            n1, n2 = (face.normal_at(point) for face in neighbors)
+            if n1.dot(n2) < .99999:
+                rims.append(edge)
+        if rims:
+            case = fillet(rims, min(p.rim_radius, p.catch_face_gap/4))
     case.label, case.color = 'PLA - Native parametric wallet case', Color(.43, .61, .75)
     return case
 
 
-def round_case_edges(case, p):
-    """Soften face perimeters, exposed side edges and accessible opening rims.
-
-    Convex edges remove material when rounded, preserving the movement gaps.
-    The axle and internal floor clearances retain their functional geometry.
-    """
+def round_case_outer_edges(case, p):
+    """Soften the front/back perimeters before cutting the narrow reliefs."""
     if p.edge_radius == 0:
         return case
     caps = [edge for edge in case.edges() if edge.bounding_box().size.Y < 1e-5
             and (abs(edge.center().Y) < 1e-5 or abs(edge.center().Y-p.back_outer_y) < 1e-5)]
-    case = fillet(caps, min(p.edge_radius, .45*min(p.front_wall, p.back_wall)))
+    return fillet(caps, min(p.edge_radius, .45*min(p.front_wall, p.back_wall)))
+
+
+def round_case_edges(case, p, reliefs=()):
+    """Round exposed side edges and opening rims without filling clearances."""
+    if p.edge_radius == 0:
+        return case
     slot = make_button_slot(p).bounding_box()
     mouth_planes = [p.front_wall, p.back_inner_y]
     if p.tracker_slot:
@@ -481,6 +515,13 @@ def round_case_edges(case, p):
         if len(faces) != 2:
             continue
         point = edge.position_at(.5)
+        if any(cut.is_inside(point, tolerance=1e-5) for cut in reliefs):
+            continue  # Narrow face-cut rims receive their smaller round later.
+        if (p.top_catches and abs(point.Z-p.height) < 1e-5
+                and abs(point.X) > p.catch_face_top_x):
+            # The inner flange edge ends tangentially at the rolling nose.
+            # A second fillet here would taper to zero at that junction.
+            continue
         n1, n2 = (face.normal_at(point) for face in faces)
         if n1.dot(n2) > .99999:
             continue  # Already tangent, including the large outer rounds.
@@ -776,6 +817,7 @@ def export_design(p, clip_style, output):
                             'lip_projection_mm': p.catch_projection if p.top_catches else None,
                             'roll_radius_mm': p.catch_roll_radius if p.top_catches else None,
                             'roll_top_z_mm': p.height if p.top_catches else None,
+                            'continuous_outer_shoulder': p.top_catches,
                             'clearance_travel_per_side_mm': p.catch_clearance_travel if p.top_catches else None,
                             'face_cut_gap_mm': p.catch_face_gap if p.top_catches else None,
                             'side_guides_continuous': True,

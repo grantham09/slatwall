@@ -1,7 +1,8 @@
 """Flush retaining-roll crowns, card release and printable case meshes."""
 import unittest
+from dataclasses import replace
 
-from build123d import Box, Mesher, Pos
+from build123d import Box, Mesher, Pos, Vector
 
 from cad_checks import retaining_heads
 
@@ -18,6 +19,31 @@ class TopRollTests(unittest.TestCase):
     def setUpClass(cls):
         cls.builds = [wallet.make_wallet(wallet.WalletParameters(card_count=n, tracker_slot=tracker), style)
                       for n, tracker, style in ((3, False, 'none'), (6, True, 'hinged'), (9, True, 'mixed'))]
+
+    def test_wall_shoulder_return_and_ramp_meet_without_steps(self):
+        base = wallet.WalletParameters()
+        for p in (base, replace(base, corner_radius=4, side_wall=2.4),
+                  replace(base, catch_projection=2)):
+            for sign in (-1, 1):
+                catch = wallet.make_top_catch(p, sign)
+                inner, outer, radius = p.inner_width/2, p.outer_width/2, p.catch_roll_radius
+                x = inner-p.catch_projection+radius
+                z = p.height-radius
+                joins = [(inner, p.catch_ramp_start_z),
+                         (x-radius/2**.5, z-radius/2**.5),
+                         (x, p.height), (outer, p.height-min(p.corner_radius, p.catch_length))]
+                edges = [e for e in catch.edges()
+                         if e.bounding_box().size.Y < 1e-5 and abs(e.center().Y) < 1e-5]
+                for px, pz in joins:
+                    tangents = []
+                    point = Vector(sign*px, 0, pz)
+                    for edge in edges:
+                        for end in (0, 1):
+                            if (edge.position_at(end)-point).length < 1e-5:
+                                tangents.append(edge.tangent_at(end).normalized())
+                    with self.subTest(projection=p.catch_projection, side=sign, join=point):
+                        self.assertEqual(len(tangents), 2)
+                        self.assertGreater(abs(tangents[0].dot(tangents[1])), .99999)
 
     def test_round_crowns_reach_the_case_top_without_protruding_above_it(self):
         for build in self.builds:
@@ -47,7 +73,10 @@ class TopRollTests(unittest.TestCase):
             with self.subTest(cards=p.card_count, clip=build.clip_style):
                 for card in cards:
                     self.assertLess(abs(common_volume(case, card)), 1e-6)
-                    self.assertGreater(common_volume(case, Pos(0, 0, 2)*card), .1)
+                    # The circular return has less material below its nose,
+                    # but still intercepts each card within 2 mm of lift.
+                    self.assertGreater(common_volume(case, Pos(0, 0, 2)*card), .01)
+                    self.assertGreater(common_volume(case, Pos(0, 0, 2.5)*card), .1)
                 for sign, head in zip((-1, 1), heads):
                     for fraction in (0, .5, 1):
                         opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head

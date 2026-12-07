@@ -523,15 +523,20 @@ The rounded noses project **1.0 mm from the cavity wall**, overlapping the
 card outline by **0.5 mm per side**. Lower ramps open the corners as cards
 lift; upper curves guide cards back in. The **1 mm-radius retaining rolls**
 reach the same top plane as the case (**97.2 mm** by default). Their crowns
-sit flush with the rim while the lower gripping ramps retain their height
-and inward reach. Stored rounded cards fit without
-holding the corners spread. Required outward travel is **0.6 mm per side**
-to clear a card with 0.1 mm allowance. PLA fatigue, creep and operating
+sit flush with the rim. A continuous curved shoulder extends from each
+outer wall into the crown, then turns inward around the rounded retaining
+nose. The lower return blends into a tangent ramp with at most 45 degrees
+of inward overhang; the nose still projects **1 mm** into the cavity.
+Stored rounded cards fit without holding the corners spread. Required
+outward travel is **0.6 mm per side** to clear a card with 0.1 mm allowance.
+PLA fatigue, creep and operating
 force still need a physical trial.
 
 ![Curved cuts on the broad faces release the whole top corners](docs/parametric_wallet_catches.png)
 
 ![Mid-depth section showing uninterrupted card side guides](docs/parametric_wallet_retainer_section.png)
+
+![Close-up of the continuous shoulder and rounded inward return](docs/parametric_wallet_retainer_profile.png)
 
 `catch_length`, `catch_face_gap` and `catch_projection` adjust this design;
 `side_wall` sets the corner wall thickness. Parameter validation keeps the
