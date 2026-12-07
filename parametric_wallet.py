@@ -19,6 +19,7 @@ from build123d import (
 
 import magnetic_money_clip as hinged
 import mixed_filament_money_clip as mixed
+import side_loading_magnets as side_load
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class WalletParameters:
     catch_length: float = 24.0
     catch_projection: float = 1.0
     catch_face_gap: float = 0.3
+    magnet_loading: str = 'side'
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
     tracker_height: float | None = None  # None follows the bank-card height.
@@ -66,6 +68,8 @@ class WalletParameters:
     tracker_rail_width: float = 2.0
 
     def __post_init__(self):
+        if self.magnet_loading not in ('side', 'caps'):
+            raise ValueError('magnet_loading must be side or caps')
         if isinstance(self.card_count, bool) or not isinstance(self.card_count, int) or not 3 <= self.card_count <= 9:
             raise ValueError('card_count must be an integer from 3 through 9')
         if self.card_thickness < .7:
@@ -262,16 +266,21 @@ class WalletBuild:
     lifter: Shape
     extras: list[Shape] = field(default_factory=list)
     caps: list[Shape] = field(default_factory=list)
+    carriers: list[Shape] = field(default_factory=list)
+    installed_carriers: list[Shape] = field(default_factory=list)
+    inspection_magnets: list[Shape] = field(default_factory=list)
+    magnet_mounts: list = field(default_factory=list)
     clip_style: str = 'none'
 
     @property
     def parts(self):
-        return [self.case, self.lifter, *self.extras, *self.caps]
+        return [self.case, self.lifter, *self.extras, *self.caps, *self.carriers]
 
     def inspection(self, angle=None, cards=False):
         p = self.parameters
         angle = p.travel_degrees if angle is None else angle
-        pieces = [self.case, lift_location(p, angle)*self.lifter, *self.extras]
+        pieces = [self.case, lift_location(p, angle)*self.lifter, *self.extras,
+                  *self.installed_carriers, *self.inspection_magnets]
         if cards:
             pieces.extend(make_cards(p, angle))
             if p.tracker_slot:
@@ -633,6 +642,7 @@ def make_wallet(p=WalletParameters(), clip_style='none'):
     result.case, result.lifter = map(named_solid, (result.case, result.lifter))
     result.extras = list(map(named_solid, result.extras))
     result.caps = list(map(named_solid, result.caps))
+    result.carriers = list(map(named_solid, result.carriers))
     return result
 
 
@@ -640,19 +650,24 @@ def attach_clip(wallet):
     """Both clip mounts derive their position from the native card cavity."""
     p, case = wallet.parameters, wallet.case
     rear = p.rear_wall_inner_y
+    side = p.magnet_loading == 'side'
+    if side and not 2.2 <= p.back_wall <= 3.0:
+        raise ValueError('Side loading needs a wallet back wall between 2.2 and 3.0 mm')
     face_y = rear+hinged.PLATE_THICKNESS
     if p.outer_width < hinged.WIDTH+2:
         raise ValueError('Wallet must be wider than the money clip')
     if p.height < hinged.TIP_X+hinged.PLATE_THICKNESS+2:
         raise ValueError('Wallet is too short for the money clip')
     if wallet.clip_style == 'hinged':
-        root, closing, fixed = hinged.make_clip(90)
+        root, closing, fixed = hinged.make_clip(90, magnet_pockets=not side)
         mount = Pos(0, face_y, 0)*Rot(0, 0, 90)
         fixed = mount*fixed
-        placement = (mount*hinged.main_hinge_location(-90)
+        fixed_location = (mount*hinged.main_hinge_location(-90)
                      * Pos(0, 0, 2*hinged.PIVOT_Z)*Rot(180, 0, 0)
-                     * hinged.moving_body_location()*hinged.magnet_loading_location(True))
-        cavities = clip_cavities(placement)
+                     * hinged.moving_body_location())
+        moving_location = mount
+        cavities = (fixed_location*side_load.plate_cavities(latch=False) if side
+                    else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         b = fixed.bounding_box()
         keep = Pos(b.min.X-1, rear, b.min.Z-1)*Box(
             b.size.X+2, b.max.Y-rear+1, b.size.Z+2,
@@ -664,16 +679,22 @@ def attach_clip(wallet):
         foot = Pos(-hinged.WIDTH/2-.35, rear-.1, -.1)*Box(
             hinged.WIDTH+.7, hinged.PLATE_THICKNESS+1.6, 1.3,
             align=(Align.MIN, Align.MIN, Align.MIN))
-        case = (case-cavities-axis-foot).fuse(fixed)
-        wallet.extras = [mount*root, mount*closing]
+        case = (case-axis-foot).fuse(fixed)-cavities
+        if side:
+            closing = (mount*closing)-moving_location*side_load.plate_cavities()
+        else:
+            closing = mount*closing
+        wallet.extras = [mount*root, closing]
         for shape, name in zip(wallet.extras, ('Root link', 'Closing plate')):
             shape.label, shape.color = f'PLA - Hinged money clip {name}', Color(.90, .65, .20)
     else:
-        parts = mixed.make_clip()
+        parts = mixed.make_clip(magnet_pockets=not side)
         mount = Pos(0, face_y, 0)
         fixed, moving = mount*parts.fixed, mount*parts.moving
-        placement = mount*mixed.plate_location()*hinged.magnet_loading_location(True)
-        cavities = clip_cavities(placement)
+        fixed_location = mount*mixed.plate_location()
+        moving_location = mount*mixed.plate_location(True)
+        cavities = (fixed_location*side_load.plate_cavities(latch=False) if side
+                    else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
         back, clearance, ramp = rear+.8, .35, .6
         front = face_y+mixed.PRINT_GAP+mixed.PLATE_THICKNESS+1
@@ -687,12 +708,31 @@ def attach_clip(wallet):
         relief = Pos(-mixed.WIDTH/2-clearance, back, -.1)*Box(
             mixed.WIDTH+2*clearance, front-back, mixed.ANCHOR_BASE+.1,
             align=(Align.MIN, Align.MIN, Align.MIN))
-        case = (case-cavities-relief-tpu).fuse(fixed)
+        case = (case-relief-tpu).fuse(fixed)-cavities
+        if side:
+            moving = moving-moving_location*side_load.plate_cavities()
         moving.label, moving.color = 'PLA - Mixed money clip closing plate', Color(.90, .65, .20)
         tpu.label, tpu.color = 'TPU 95A - Mixed money clip flexure and anchors', Color(.31, .71, .45)
         wallet.extras = [moving, tpu]
     case.label, case.color = f'PLA - Native wallet with {wallet.clip_style} money clip', Color(.43, .61, .75)
     wallet.case = case
+    if side:
+        wallet.case = case-fixed_location*side_load.access_cavities(p.outer_width/2, p.back_wall)
+        wallet.case.label, wallet.case.color = case.label, case.color
+        wallet.magnet_mounts = [fixed_location, moving_location]
+        for plate, (location, half_width) in enumerate(zip(wallet.magnet_mounts,
+                                                          (p.outer_width/2, hinged.WIDTH/2))):
+            carrier = side_load.make_carrier(half_width, p.back_wall)
+            for row in hinged.MAGNET_ROWS:
+                installed = location*Pos(row, 0, side_load.INSTALL_Z)*carrier
+                installed.label = f'PLA - {"Fixed" if plate == 0 else "Closing"} magnet carrier at {row:g} mm'
+                wallet.installed_carriers.append(installed)
+                wallet.inspection_magnets.extend(location*m for m in side_load.magnets(row))
+                i = len(wallet.carriers)
+                loose = Pos(p.outer_width/2+9.45+14*i, half_width+2, 0)*carrier
+                loose.label, loose.color = installed.label, carrier.color
+                wallet.carriers.append(loose)
+        return
     caps = mixed.make_caps_print_layout()
     offset = max(0, p.outer_width/2+3-caps.bounding_box().min.X)
     wallet.caps = [Pos(offset, 0, 0)*cap for cap in caps]
@@ -786,6 +826,16 @@ def export_design(p, clip_style, output):
               'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
               'rear_wall_inner_y_mm': p.rear_wall_inner_y,
               'money_face_y_mm': p.rear_wall_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
+              'magnet_loading': {'type': p.magnet_loading if clip_style != 'none' else None,
+                                 'magnet_size_mm': [10, 5, 2],
+                                 'carrier_count': len(wallet.carriers),
+                                 'magnets_per_carrier': 4 if wallet.carriers else None,
+                                 'backing_mm': side_load.BACKING if wallet.carriers else None,
+                                 'money_face_skin_mm': side_load.FACE_SKIN if wallet.carriers else None,
+                                 'carrier_tail_inset_mm': side_load.TAIL_INSET if wallet.carriers else None,
+                                 'access': 'outside left wallet edge; closing plate opposite edge' if wallet.carriers else None,
+                                 'upright_channel_roof_degrees': 45 if wallet.carriers else None,
+                                 'flat_jaw_bridge_mm': 2*side_load.CHANNEL_HALF_HEIGHT if wallet.carriers and clip_style == 'hinged' else None},
               'tracker_slot': {'enabled': p.tracker_slot,
                                'card_thickness_mm': p.tracker_thickness if p.tracker_slot else None,
                                'card_height_mm': p.tracker_card_height if p.tracker_slot else None,
@@ -841,6 +891,8 @@ def main(argv=None):
     parser.add_argument('--card-thickness', type=float, default=.8,
                         help='Pitch for each card in mm; default 0.8, adjust for your actual cards')
     parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
+    parser.add_argument('--magnet-loading', choices=('side', 'caps'), default='side',
+                        help='Side carriers (default) or the previous individual snap caps')
     parser.add_argument('--tracker-slot', action='store_true',
                         help='Add a stationary Pebblebee card pocket behind the lifting cards')
     parser.add_argument('--tracker-thickness', type=float, default=1.78,
@@ -852,11 +904,14 @@ def main(argv=None):
     parser.add_argument('--view-state', choices=('print', 'stowed', 'raised'), default='print')
     args = parser.parse_args(argv)
     suffix = '_tracker' if args.tracker_slot else ''
+    if args.magnet_loading == 'caps' and args.clip != 'none':
+        suffix += '_caps'
     output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{args.clip}{suffix}'
     _, report = export_design(WalletParameters(card_count=args.cards, card_thickness=args.card_thickness,
                                               tracker_slot=args.tracker_slot,
                                               tracker_thickness=args.tracker_thickness,
-                                              tracker_height=args.tracker_height), args.clip, output)
+                                              tracker_height=args.tracker_height,
+                                              magnet_loading=args.magnet_loading), args.clip, output)
     print(json.dumps(report, indent=2))
     if args.view:
         from cad_viewer import ViewerConnectionError, show_cad

@@ -187,7 +187,7 @@ class TrackerGeometryTests(unittest.TestCase):
                 mesher = Mesher()
                 mesher.add_shape(build.case, linear_deflection=.01)
                 self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
-                self.assertEqual(len(build.parts), 2 if build.clip_style == 'none' else 20)
+                self.assertEqual(len(build.parts), 2 if build.clip_style == 'none' else 8)
                 tracker = wallet.make_tracker_card(p)
                 for shape in build.parts:
                     self.assertLess(abs(common_volume(shape, tracker)), 1e-6)
@@ -285,7 +285,7 @@ class TrackerExportTests(unittest.TestCase):
             ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
             meshes = [o for o in root.findall('m:resources/m:object', ns)
                       if o.find('m:mesh', ns) is not None]
-            self.assertEqual(len(meshes), 20)
+            self.assertEqual(len(meshes), 8)
             self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes), 1)
             self.assertFalse(any('Inspection only' in o.get('name', '') for o in meshes))
             self.assertTrue(trimesh.load_mesh(output/'wallet_pla.stl').is_watertight)

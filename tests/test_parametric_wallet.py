@@ -263,8 +263,9 @@ class NativeWalletTests(unittest.TestCase):
         for (n, style), build in self.clips.items():
             with self.subTest(cards=n, clip=style):
                 p = build.parameters
-                self.assertEqual(len(build.parts), 20)
-                self.assertEqual(len(build.caps), 16)
+                self.assertEqual(len(build.parts), 8)
+                self.assertEqual(len(build.caps), 0)
+                self.assertEqual(len(build.carriers), 4)
                 self.assertEqual(sum(s.label.startswith('TPU') for s in build.parts), int(style == 'mixed'))
                 for shape in build.parts:
                     self.assertTrue(shape.is_valid)
@@ -298,7 +299,7 @@ class NativeExportTests(unittest.TestCase):
                 ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
                 objects = root.findall('m:resources/m:object', ns)
                 meshes = [o for o in objects if o.find('m:mesh', ns) is not None]
-                self.assertEqual(len(meshes), 2 if style == 'none' else 20)
+                self.assertEqual(len(meshes), 2 if style == 'none' else 8)
                 self.assertFalse(stale_part.exists())
                 self.assertEqual(len(list(output.glob('part_*.stl'))), len(meshes))
                 self.assertFalse(any('support' in o.get('name', '').lower() for o in meshes))

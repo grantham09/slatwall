@@ -226,7 +226,7 @@ def round_barrel_ends(piece, barrel_radius, end_radius):
     return fillet(edges, end_radius)
 
 
-def make_jaw(knuckles, *, captive_axle=False):
+def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True):
     """Build one jaw in its modelling orientation with reinforced hinge webs."""
     length = TIP_X - BODY_START_X
     jaw = Pos((BODY_START_X + TIP_X)/2, 0, 0) * extrude(
@@ -241,7 +241,8 @@ def make_jaw(knuckles, *, captive_axle=False):
 
     if not captive_axle:
         jaw = jaw & upright_root_mask()
-    jaw = cut_magnet_pockets(jaw, money_side=True)
+    if magnet_pockets:
+        jaw = cut_magnet_pockets(jaw, money_side=True)
     if not captive_axle:
         jaw = moving_body_location() * jaw
 
@@ -378,17 +379,18 @@ def bottom_hinge_location(angle):
             * Pos(-SECOND_PIVOT_X, 0, -SECOND_PIVOT_Z))
 
 
-def make_clip(open_angle=90.0, bottom_angle=0.0):
+def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True):
     """Return root link, closing plate, wallet jaw; both joint angles in degrees.
 
     Print with the wallet upright at 90 degrees and the closing plate flat.
     The second joint lets the closing plate align with the wallet jaw as
     the short root link swings around different money thicknesses.
     """
-    root, closing = split_bottom_jaw(make_jaw(THREE_KNUCKLES, captive_axle=True))
+    root, closing = split_bottom_jaw(make_jaw(THREE_KNUCKLES, captive_axle=True,
+                                            magnet_pockets=magnet_pockets))
     closing = add_finger_recesses(closing)
     closing = bottom_hinge_location(bottom_angle) * closing
-    wallet = make_jaw(TWO_KNUCKLES)
+    wallet = make_jaw(TWO_KNUCKLES, magnet_pockets=magnet_pockets)
     wallet = Pos(0, 0, 2*PIVOT_Z) * Rot(180, 0, 0) * wallet
     wallet = main_hinge_location(-open_angle) * wallet
     return root, closing, wallet

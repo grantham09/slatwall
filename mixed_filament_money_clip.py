@@ -63,7 +63,7 @@ def plate_location(moving=False, gap=PRINT_GAP):
     return Pos(0, -PLATE_THICKNESS, 0) * UPRIGHT
 
 
-def make_rigid_plate(*, moving=False):
+def make_rigid_plate(*, moving=False, magnet_pockets=True):
     """Retain the original magnet-bearing plate, without either pin hinge."""
     # Keep the old root outline corners below the new, lower TPU/PLA seam.
     start = min(original.BODY_START_X, ANCHOR_BASE-original.CORNER_RADIUS)
@@ -76,7 +76,9 @@ def make_rigid_plate(*, moving=False):
     keep = Pos(ANCHOR_BASE, -WIDTH, -1) * Box(
         TIP_HEIGHT-ANCHOR_BASE+1, 2*WIDTH, PLATE_THICKNESS+2,
         align=(Align.MIN, Align.MIN, Align.MIN))
-    jaw = original.cut_magnet_pockets(jaw & keep, money_side=True)
+    jaw = jaw & keep
+    if magnet_pockets:
+        jaw = original.cut_magnet_pockets(jaw, money_side=True)
     return original.add_finger_recesses(jaw) if moving else jaw
 
 
@@ -143,7 +145,7 @@ def make_tpu_bottom(gap=PRINT_GAP):
     return bottom
 
 
-def make_clip(gap=PRINT_GAP):
+def make_clip(gap=PRINT_GAP, *, magnet_pockets=True):
     if gap < 0.4:
         raise ValueError('Keep at least 0.4 mm between upright jaws for printing')
     first_pocket = min(x for x, _ in original.MAGNET_CENTRES) - sum(original.CAP_SEAT_SIZE)/2
@@ -153,8 +155,8 @@ def make_clip(gap=PRINT_GAP):
         raise ValueError('Anchor sockets must retain at least 0.8 mm rigid face skins')
     fixed_keys = make_anchor_keys(-PLATE_THICKNESS/2)
     moving_keys = make_anchor_keys(gap+PLATE_THICKNESS/2)
-    fixed = plate_location(gap=gap) * make_rigid_plate()
-    moving = plate_location(True, gap) * make_rigid_plate(moving=True)
+    fixed = plate_location(gap=gap) * make_rigid_plate(magnet_pockets=magnet_pockets)
+    moving = plate_location(True, gap) * make_rigid_plate(moving=True, magnet_pockets=magnet_pockets)
     fixed = (fixed-fixed_keys).solids()[0]
     moving = (moving-moving_keys).solids()[0]
     tpu = make_tpu_bottom(gap).fuse(*fixed_keys.solids(), *moving_keys.solids())
