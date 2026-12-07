@@ -238,6 +238,10 @@ class WalletParameters:
         return self.outer_width/2-self.corner_radius-1.2
 
     @property
+    def catch_roll_radius(self):
+        return min(1.0, self.catch_projection, self.side_wall/2)
+
+    @property
     def catch_ramp_start_z(self):
         # Equally spaced Bezier heights make Z linear. This rise keeps the
         # maximum inward overhang below 1 mm per mm of height (45 degrees).
@@ -307,21 +311,28 @@ def make_button_slot(p):
 
 
 def make_top_catch(p, sign, front_y=None, back_y=None):
-    """A rounded retaining nose joined to the continuous inner side wall."""
+    """Retaining ramp with a round crown level with the top of the case."""
     inner, outer = p.inner_width/2, p.outer_width/2
     nose = inner-p.catch_projection
     root, top = p.catch_base_z, p.height
     ramp, tip = p.catch_ramp_start_z, top-1.8
+    radius = p.catch_roll_radius
+    roll_x, roll_z = nose+radius, top-radius
     third = (tip-ramp)/3
     def pt(x, z):
         return (sign*x, z)
     with BuildLine() as outline:
         Polyline(pt(inner, root), pt(inner, ramp))
         Bezier(pt(inner, ramp), pt(inner, ramp+third), pt(nose, tip-third), pt(nose, tip))
-        Bezier(pt(nose, tip), pt(nose, top-1), pt(outer, top-.3), pt(outer, top))
-        Polyline(pt(outer, top), pt(outer, root), pt(inner, root))
+        Polyline(pt(nose, tip), pt(nose, roll_z), pt(outer, roll_z),
+                 pt(outer, root), pt(inner, root))
     envelope = Pos(0, p.height/2)*RectangleRounded(p.outer_width, p.height, p.corner_radius)
-    profile = make_face(outline.edges()) & envelope
+    support = make_face(outline.edges()) & envelope
+    wall = (Pos(sign*(inner+p.side_wall/2), (root+top)/2)
+            * Rectangle(p.side_wall, top-root)) & envelope
+    crown = (Pos(sign*roll_x, roll_z)*Circle(radius)
+             & Pos(sign*roll_x, roll_z+radius/2)*Rectangle(2*radius, radius))
+    profile = support+wall+crown
     front_y = p.front_wall if front_y is None else front_y
     back_y = p.rear_wall_inner_y if back_y is None else back_y
     return y_extrude(profile, front_y, back_y-front_y)
@@ -763,6 +774,8 @@ def export_design(p, clip_style, output):
                             'side_wall_thickness_mm': p.side_wall if p.top_catches else None,
                             'arm_length_mm': p.catch_length if p.top_catches else None,
                             'lip_projection_mm': p.catch_projection if p.top_catches else None,
+                            'roll_radius_mm': p.catch_roll_radius if p.top_catches else None,
+                            'roll_top_z_mm': p.height if p.top_catches else None,
                             'clearance_travel_per_side_mm': p.catch_clearance_travel if p.top_catches else None,
                             'face_cut_gap_mm': p.catch_face_gap if p.top_catches else None,
                             'side_guides_continuous': True,

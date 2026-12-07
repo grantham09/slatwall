@@ -13,6 +13,7 @@ from build123d import Align, Box, Mesher, Pos, RectangleRounded
 import trimesh
 
 import parametric_wallet as wallet
+from cad_checks import retaining_heads
 
 
 def common_volume(a, b):
@@ -230,13 +231,9 @@ class TrackerGeometryTests(unittest.TestCase):
         self.assertGreater(common_volume(build.case, Pos(0, 0, 2)*tracker), .1)
         notch = Pos(0, p.rear_wall_inner_y+p.back_wall/2, p.height-2.5)*Box(2, p.back_wall-.2, 1)
         self.assertLess(abs(common_volume(build.case, notch)), 1e-6)
-        catches = [wallet.make_top_catch(p, sign, p.tracker_front_y+p.axial_clearance,
-                                       p.tracker_back_y-p.axial_clearance) for sign in (-1, 1)]
-        body = build.case.cut(*catches)
-        for sign, catch in zip((-1, 1), catches):
-            head = catch & (Pos(0, 0, p.catch_ramp_start_z+.1)*Box(
-                               100, 50, p.height-p.catch_ramp_start_z+1,
-                               align=(Align.CENTER, Align.CENTER, Align.MIN)))
+        heads = retaining_heads(build.case, p)
+        body = build.case.cut(*heads)
+        for sign, head in zip((-1, 1), heads):
             for fraction in (0, .5, 1):
                 opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head
                 self.assertLess(abs(common_volume(body, opened)), 1e-6)

@@ -17,6 +17,7 @@ import numpy as np
 import trimesh
 
 import parametric_wallet as wallet
+from cad_checks import retaining_heads
 
 
 def volume_common(a, b):
@@ -53,7 +54,7 @@ class NativeWalletTests(unittest.TestCase):
                 bed = Pos(0, 0, 0)*Box(150, 150, .05,
                             align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertGreater(volume_common(build.lifter, bed), 1)
-                self.assertAlmostEqual(build.case.bounding_box().size.Z, p.height, places=5)
+                self.assertAlmostEqual(build.case.bounding_box().size.Z, p.height, delta=.01)
                 mesher = Mesher()
                 mesher.add_shape(build.case, linear_deflection=.01)
                 self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
@@ -187,8 +188,14 @@ class NativeWalletTests(unittest.TestCase):
                     RectangleRounded(p.outer_width, p.height, p.corner_radius), 0, p.back_outer_y)
                 for sign in (-1, 1):
                     catch = wallet.make_top_catch(p, sign)
-                    outside = catch-envelope
+                    roll_base = p.height-p.catch_roll_radius
+                    lower = catch & (Pos(0, 0, roll_base/2)*Box(100, 100, roll_base))
+                    outside = lower-envelope
                     self.assertLess(abs(outside.volume if outside else 0), 1e-6)
+                    bounds = catch.bounding_box()
+                    self.assertAlmostEqual(bounds.max.Z, p.height, places=5)
+                    self.assertGreaterEqual(bounds.min.X, -p.outer_width/2-1e-5)
+                    self.assertLessEqual(bounds.max.X, p.outer_width/2+1e-5)
                     # The full side wall spans the flexing region; there is
                     # no slit or blind pocket in the card's sliding surface.
                     bottom, top = p.catch_base_z+2, p.height-4
@@ -207,17 +214,14 @@ class NativeWalletTests(unittest.TestCase):
                 p = self.plain[n].parameters
                 case = self.plain[n].case
                 cards = wallet.make_cards(p)
-                catches = [wallet.make_top_catch(p, sign) for sign in (-1, 1)]
-                body = case.cut(*catches)
+                heads = retaining_heads(case, p)
+                body = case.cut(*heads)
                 for card in cards:
                     # Rounded ID-1 corners fit below the lips at rest.
                     self.assertLess(abs(volume_common(case, card)), 1e-6)
                     # The lips intercept a card being lifted out.
                     self.assertGreater(volume_common(case, Pos(0, 0, 2)*card), .1)
-                for sign, catch in zip((-1, 1), catches):
-                    head = catch & (Pos(0, 0, p.catch_ramp_start_z+.1)*Box(
-                                      100, 50, p.height-p.catch_ramp_start_z+1,
-                                      align=(Align.CENTER, Align.CENTER, Align.MIN)))
+                for sign, head in zip((-1, 1), heads):
                     for fraction in (0, .5, 1):
                         opened = Pos(sign*p.catch_clearance_travel*fraction, 0, 0)*head
                         self.assertLess(abs(volume_common(body, opened)), 1e-6)

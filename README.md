@@ -521,7 +521,10 @@ outline. Small rounds soften the cut edges.
 
 The rounded noses project **1.0 mm from the cavity wall**, overlapping the
 card outline by **0.5 mm per side**. Lower ramps open the corners as cards
-lift; upper curves guide cards back in. Stored rounded cards fit without
+lift; upper curves guide cards back in. The **1 mm-radius retaining rolls**
+reach the same top plane as the case (**97.2 mm** by default). Their crowns
+sit flush with the rim while the lower gripping ramps retain their height
+and inward reach. Stored rounded cards fit without
 holding the corners spread. Required outward travel is **0.6 mm per side**
 to clear a card with 0.1 mm allowance. PLA fatigue, creep and operating
 force still need a physical trial.
