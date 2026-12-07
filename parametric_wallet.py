@@ -13,7 +13,7 @@ import json
 
 from build123d import (
     Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
-    Mesher, Plane, Polygon, Polyline, Pos, RectangleRounded, Rot, Shape,
+    Mesher, Plane, Polygon, Polyline, Pos, Rectangle, RectangleRounded, Rot, Shape,
     export_step, extrude, fillet, import_step, make_face,
 )
 
@@ -60,6 +60,7 @@ class WalletParameters:
     catch_face_gap: float = 0.3
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
+    tracker_height: float | None = None  # None follows the bank-card height.
     tracker_divider: float = 0.8
     tracker_divider_clearance: float = 0.8
     tracker_rail_width: float = 2.0
@@ -76,6 +77,10 @@ class WalletParameters:
         if self.tracker_slot:
             if not isfinite(self.tracker_thickness) or self.tracker_thickness <= 0:
                 raise ValueError('tracker_thickness must be a positive finite measurement in mm')
+            if not isfinite(self.tracker_card_height) or self.tracker_card_height <= 2*self.card_corner_radius:
+                raise ValueError('tracker_height must leave room for the rounded card corners')
+            if self.tracker_seat_z < self.floor_thickness:
+                raise ValueError('The tracker is too tall to align its top above the case floor')
             if not isfinite(self.tracker_divider) or self.tracker_divider < .8:
                 raise ValueError('The fixed tracker divider must be at least 0.8 mm thick')
             if not isfinite(self.tracker_divider_clearance) or self.tracker_divider_clearance < .4:
@@ -152,6 +157,15 @@ class WalletParameters:
         return self.tracker_front_y+self.tracker_thickness+2*self.axial_clearance
 
     @property
+    def tracker_card_height(self):
+        return self.card_height if self.tracker_height is None else self.tracker_height
+
+    @property
+    def tracker_seat_z(self):
+        """Place the tracker top level with the fully lowered bank cards."""
+        return self.card_rest_z+self.card_height-self.tracker_card_height
+
+    @property
     def lifter_sweep_top_z(self):
         """Highest bearing point over the complete allowed rotation."""
         radius = self.lifter_end_radius
@@ -172,6 +186,11 @@ class WalletParameters:
         rim = min(self.rim_radius, self.catch_face_gap/4)
         limit = self.catch_base_z-self.catch_face_gap/2-rim-self.axial_clearance
         return floor(limit/.2)*.2
+
+    @property
+    def tracker_rail_cap_radius(self):
+        return min(self.tracker_rail_width,
+                   (self.tracker_rail_top_z-self.tracker_divider_top_z)/2)
 
     @property
     def rear_wall_inner_y(self):
@@ -346,9 +365,9 @@ def make_case(p):
         align=(Align.MIN, Align.MIN, Align.MIN))
     case = case-cavity-make_button_slot(p)
     if p.tracker_slot:
-        # This pocket has its own solid ledge at the resting-card height.
+        # Its fixed ledge aligns the tracker top with the lowered bank cards.
         # Its divider and floor isolate the tracker from the moving lifter.
-        pocket = Pos(-p.inner_width/2, p.tracker_front_y, p.card_rest_z)*Box(
+        pocket = Pos(-p.inner_width/2, p.tracker_front_y, p.tracker_seat_z)*Box(
             p.inner_width, p.tracker_back_y-p.tracker_front_y, p.height,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = case-pocket
@@ -363,6 +382,13 @@ def make_case(p):
             p.inner_width, p.tracker_divider, p.height-p.tracker_rail_top_z+.1,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = case-opening-above_rails
+        # Round each rail into the side wall without a pocket behind its tip.
+        radius = p.tracker_rail_cap_radius
+        inner = p.inner_width/2-p.tracker_rail_width
+        for sign in (-1, 1):
+            square = Pos(sign*(inner+radius/2), p.tracker_rail_top_z-radius/2)*Rectangle(radius, radius)
+            disc = Pos(sign*(inner+radius), p.tracker_rail_top_z-radius)*Circle(radius)
+            case = case-y_extrude(square-disc, p.back_inner_y, p.tracker_divider)
         # Align finger access across the remaining full-height walls.
         case = case-y_cylinder(0, -.1, p.height, 6, p.back_outer_y+.2)
     # Open the floor around the moving comb. Its bottom prints directly on
@@ -533,8 +559,8 @@ def make_tracker_card(p):
     """Stationary inspection proxy; never part of the printing exports."""
     if not p.tracker_slot:
         return None
-    card = Pos(0, 0, p.card_rest_z+p.card_height/2)*y_extrude(
-        RectangleRounded(p.card_width, p.card_height, p.card_corner_radius),
+    card = Pos(0, 0, p.tracker_seat_z+p.tracker_card_height/2)*y_extrude(
+        RectangleRounded(p.card_width, p.tracker_card_height, p.card_corner_radius),
         p.tracker_front_y+p.axial_clearance, p.tracker_thickness)
     card.label, card.color = 'Inspection only - Fixed Pebblebee card', Color(.68, .36, .67)
     return card
@@ -671,6 +697,7 @@ def export_design(p, clip_style, output):
     wallet = make_wallet(p, clip_style)
     layout = Compound(children=[deepcopy(s) for s in wallet.parts])
     export_step(layout, output/'wallet_print.step')
+    export_step(wallet.inspection(angle=0, cards=True), output/'wallet_stowed.step')
     export_step(wallet.inspection(cards=True), output/'wallet_raised.step')
     mesher = Mesher()
     mesher.add_shape(wallet.parts, linear_deflection=.01)
@@ -709,14 +736,17 @@ def export_design(p, clip_style, output):
               'money_face_y_mm': p.rear_wall_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
               'tracker_slot': {'enabled': p.tracker_slot,
                                'card_thickness_mm': p.tracker_thickness if p.tracker_slot else None,
+                               'card_height_mm': p.tracker_card_height if p.tracker_slot else None,
                                'divider_thickness_mm': p.tracker_divider if p.tracker_slot else None,
                                'divider_top_z_mm': p.tracker_divider_top_z if p.tracker_slot else None,
                                'rail_width_mm': p.tracker_rail_width if p.tracker_slot else None,
                                'rail_top_z_mm': p.tracker_rail_top_z if p.tracker_slot else None,
+                               'rail_cap_radius_mm': p.tracker_rail_cap_radius if p.tracker_slot else None,
                                'lifter_sweep_top_z_mm': p.lifter_sweep_top_z,
                                'clearance_per_face_mm': p.axial_clearance if p.tracker_slot else None,
                                'added_depth_mm': p.rear_wall_inner_y-p.back_inner_y,
-                               'floor_z_mm': p.card_rest_z if p.tracker_slot else None,
+                               'floor_z_mm': p.tracker_seat_z if p.tracker_slot else None,
+                               'stowed_top_z_mm': p.tracker_seat_z+p.tracker_card_height if p.tracker_slot else None,
                                'moves_with_lifter': False},
               'lifter_travel_degrees': p.travel_degrees,
               'lifter_card_contact_radius_mm': p.lifter_end_radius,
@@ -760,15 +790,18 @@ def main(argv=None):
                         help='Add a stationary Pebblebee card pocket behind the lifting cards')
     parser.add_argument('--tracker-thickness', type=float, default=1.78,
                         help='Tracker thickness in mm; default 1.78 for Pebblebee Card 5')
+    parser.add_argument('--tracker-height', type=float,
+                        help='Measured tracker height in mm; its seat aligns the top with the lowered cards')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--view', action='store_true')
-    parser.add_argument('--view-state', choices=('print', 'raised'), default='print')
+    parser.add_argument('--view-state', choices=('print', 'stowed', 'raised'), default='print')
     args = parser.parse_args(argv)
     suffix = '_tracker' if args.tracker_slot else ''
     output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{args.clip}{suffix}'
     _, report = export_design(WalletParameters(card_count=args.cards, card_thickness=args.card_thickness,
                                               tracker_slot=args.tracker_slot,
-                                              tracker_thickness=args.tracker_thickness), args.clip, output)
+                                              tracker_thickness=args.tracker_thickness,
+                                              tracker_height=args.tracker_height), args.clip, output)
     print(json.dumps(report, indent=2))
     if args.view:
         from cad_viewer import ViewerConnectionError, show_cad

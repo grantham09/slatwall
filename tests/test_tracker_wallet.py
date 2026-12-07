@@ -28,7 +28,8 @@ class TrackerOptionTests(unittest.TestCase):
         self.assertAlmostEqual(p.back_outer_y, 9.4)
         for kwargs in ({'tracker_thickness': 0}, {'tracker_thickness': float('nan')},
                        {'tracker_divider': .4}, {'axial_clearance': 0},
-                       {'tracker_rail_width': .4}, {'tracker_divider_clearance': .2}):
+                       {'tracker_rail_width': .4}, {'tracker_divider_clearance': .2},
+                       {'tracker_height': float('nan')}, {'tracker_height': 120}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 wallet.WalletParameters(tracker_slot=True, **kwargs)
 
@@ -36,10 +37,11 @@ class TrackerOptionTests(unittest.TestCase):
         with patch.object(wallet, 'export_design', return_value=(None, {})) as export, \
              redirect_stdout(StringIO()):
             wallet.main(['--cards', '4', '--clip', 'mixed', '--tracker-slot',
-                         '--tracker-thickness', '3.2'])
+                         '--tracker-thickness', '3.2', '--tracker-height', '85.0'])
         p, style, output = export.call_args.args
         self.assertTrue(p.tracker_slot)
         self.assertEqual(p.tracker_thickness, 3.2)
+        self.assertEqual(p.tracker_height, 85.0)
         self.assertEqual(p.card_count, 4)
         self.assertEqual(style, 'mixed')
         self.assertEqual(output, Path('output/parametric_wallet/4_cards_mixed_tracker'))
@@ -82,6 +84,23 @@ class TrackerNotchTests(unittest.TestCase):
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
 
 
+class TrackerSeatingTests(unittest.TestCase):
+    def test_measured_tracker_heights_share_the_lowered_card_top(self):
+        for count in (3, 6, 9):
+            for height in (None, 85.0, 86.0):
+                p = wallet.WalletParameters(card_count=count, tracker_slot=True,
+                                            tracker_height=height, top_catches=False)
+                case = wallet.make_case(p)
+                tracker = wallet.make_tracker_card(p)
+                with self.subTest(cards=count, tracker_height=height):
+                    for card in wallet.make_cards(p, 0):
+                        self.assertAlmostEqual(tracker.bounding_box().max.Z, card.bounding_box().max.Z, places=6)
+                    self.assertLess(abs(common_volume(case, tracker)), 1e-6)
+                    floor = Pos(0, (p.tracker_front_y+p.tracker_back_y)/2,
+                                p.tracker_seat_z-.2)*Box(20, p.tracker_thickness, .2)
+                    self.assertAlmostEqual(common_volume(case, floor), floor.volume, places=6)
+
+
 class TrackerDividerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -113,10 +132,18 @@ class TrackerDividerTests(unittest.TestCase):
                 self.assertLess(abs(common_volume(case, opening)), 1e-6)
                 for sign in (-1, 1):
                     x = sign*(p.inner_width/2-p.tracker_rail_width/2)
-                    bottom, top = p.tracker_divider_top_z+2.4, p.tracker_rail_top_z-.4
+                    bottom = p.tracker_divider_top_z+2.4
+                    top = p.tracker_rail_top_z-p.tracker_rail_cap_radius-.4
                     rail = Pos(x, middle, (bottom+top)/2)*Box(
                         p.tracker_rail_width-.4, p.tracker_divider-.4, top-bottom)
                     self.assertAlmostEqual(common_volume(case, rail), rail.volume, places=5)
+                    # The inner top corner is removed, leaving a curved lead-in.
+                    inner = p.inner_width/2-p.tracker_rail_width
+                    corner = Pos(sign*(inner+.2), middle, p.tracker_rail_top_z-.2)*Box(.1, .2, .1)
+                    self.assertLess(abs(common_volume(case, corner)), 1e-6)
+                    rounded = Pos(sign*(inner+.75*p.tracker_rail_cap_radius), middle,
+                                  p.tracker_rail_top_z-.5*p.tracker_rail_cap_radius)*Box(.1, .2, .1)
+                    self.assertAlmostEqual(common_volume(case, rounded), rounded.volume, places=6)
                     for z in (p.tracker_rail_top_z+.4, p.catch_base_z+6):
                         air = Pos(x, middle, z)*Box(p.tracker_rail_width-.4, p.tracker_divider-.4, .2)
                         self.assertLess(abs(common_volume(case, air)), 1e-6)
@@ -134,7 +161,7 @@ class TrackerDividerTests(unittest.TestCase):
                 tracker = wallet.make_tracker_card(p)
                 self.assertLess(abs(common_volume(build.case, tracker)), 1e-6)
                 floor = Pos(0, (p.tracker_front_y+p.tracker_back_y)/2,
-                            p.card_rest_z-.2)*Box(p.card_width, p.tracker_back_y-p.tracker_front_y-.1, .3)
+                            p.tracker_seat_z-.2)*Box(p.card_width, p.tracker_back_y-p.tracker_front_y-.1, .3)
                 self.assertAlmostEqual(common_volume(build.case, floor), floor.volume, places=5)
                 mesh = Mesher()
                 mesh.add_shape(build.case, linear_deflection=.01)
@@ -164,7 +191,7 @@ class TrackerGeometryTests(unittest.TestCase):
                 for shape in build.parts:
                     self.assertLess(abs(common_volume(shape, tracker)), 1e-6)
                 middle = (p.tracker_front_y+p.tracker_back_y)/2
-                floor = Pos(0, middle, p.card_rest_z-.2)*Box(
+                floor = Pos(0, middle, p.tracker_seat_z-.2)*Box(
                     p.card_width, p.tracker_back_y-p.tracker_front_y-.04, .3)
                 low, high = p.card_rest_z+.4, p.tracker_divider_top_z-.4
                 divider = Pos(0, (p.back_inner_y+p.tracker_front_y)/2, (low+high)/2)*Box(
@@ -194,7 +221,7 @@ class TrackerGeometryTests(unittest.TestCase):
                     fixed = [s for s in inspection.children if s.label.endswith('Fixed Pebblebee card')]
                     self.assertEqual(len(fixed), 1)
                     self.assertAlmostEqual(common_volume(fixed[0], tracker), tracker.volume, places=5)
-                    self.assertAlmostEqual(fixed[0].bounding_box().min.Z, p.card_rest_z, places=5)
+                    self.assertAlmostEqual(fixed[0].bounding_box().min.Z, p.tracker_seat_z, places=5)
 
     def test_tracker_has_top_retention_and_manual_removal_access(self):
         build = self.plain[6]

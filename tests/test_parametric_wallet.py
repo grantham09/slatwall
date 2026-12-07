@@ -327,7 +327,7 @@ class NativeExportTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             output = Path(directory)
             wallet.export_design(wallet.WalletParameters(), 'none', output)
-            for state in ('print', 'raised'):
+            for state in ('print', 'stowed', 'raised'):
                 show = Mock()
                 with patch('cad_viewer.show_cad', show), \
                      patch.object(wallet, 'export_design', return_value=(None, {})), \

@@ -568,7 +568,12 @@ to add a separate pocket behind the lifting cards. The **3–9 card count
 applies to the lifting cards**; the tracker is an additional card. The
 option is off by default.
 
-The tracker rests on a fixed ledge at the same height as the stowed cards.
+The tracker rests on a fixed ledge with its top aligned to the fully
+lowered bank cards. The nominal card height is **85.6 mm**; both top edges
+are at **95.6 mm** with the defaults. Set `tracker_height` or
+`--tracker-height` to a measured tracker height if it differs. Its ledge
+automatically moves up or down to keep the tops level.
+
 A **0.8 mm divider** (`tracker_divider`) shields the full card-lifter sweep.
 Its height follows the mechanism plus **0.8 mm clearance**
 (`tracker_divider_clearance`), rounded up to a 0.2 mm increment. With the
@@ -579,7 +584,10 @@ Two **2 mm-wide side rails** (`tracker_rail_width`) continue to **72.6 mm**,
 just below the top latch cutouts at 73.2 mm. Their height follows the
 latch position, leaving room for its rounded slot ends and flexing corners.
 The rail roots and exposed edges are rounded for card insertion. The
-retaining noses stay continuous across both card compartments.
+tops have broad **2 mm-radius curved lead-ins** that blend into the
+side walls, replacing the flat ends. These rounds follow the rail width
+and available height. The retaining noses stay continuous across both
+card compartments.
 
 ![Low lifter shield and side rails with the broad walls hidden](docs/parametric_wallet_divider.png)
 
@@ -592,11 +600,13 @@ button raises the other cards.
 
 ![Fixed tracker pocket with the lifting cards raised](docs/parametric_wallet_tracker.png)
 
+![Fully lowered cards and tracker with level top edges](docs/parametric_wallet_stowed.png)
+
 The default **`tracker_thickness` is 1.78 mm** for the Pebblebee Card 5.
 Set `tracker_thickness` or
 `--tracker-thickness` for another tracker or your measured fit. The slot
-uses the regular card width, height and corner radius, with
-`axial_clearance` on each face (0.3 mm by default). The default pocket depth
+uses the regular card width and corner radius and the configured tracker
+height, with `axial_clearance` on each face (0.3 mm by default). The default pocket depth
 is **2.38 mm**. Added wallet depth is:
 
 `tracker_divider + tracker_thickness + 2 * axial_clearance`
@@ -604,14 +614,15 @@ is **2.38 mm**. Added wallet depth is:
 With the default dimensions this adds **3.18 mm**, taking the six-card case
 from 9.4 to **12.58 mm** deep, excluding the button and money clip. Width,
 height and the lifting-card chamber dimensions stay the same. The tracker
-is an inspection-only object in `wallet_raised.step`; printing exports
-contain the empty pocket. As with the lifting cards, `top_catches=False`
-disables its catches too.
+is an inspection-only object in `wallet_stowed.step` and `wallet_raised.step`;
+printing exports contain the empty pocket. As with the lifting cards,
+`top_catches=False` disables its catches too.
 
 ```sh
 uv run parametric_wallet.py --cards 6 --tracker-slot --tracker-thickness 1.78
 uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot
 uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed --tracker-slot --view --view-state raised
+uv run --extra viewer parametric_wallet.py --cards 6 --tracker-slot --view --view-state stowed
 uv run python -m unittest discover -s tests -p test_tracker_wallet.py -v
 ```
 
@@ -662,9 +673,10 @@ Six-card examples ready to import as one assembly:
 
 Exports go to `output/parametric_wallet/<count>_cards_<clip>/`. They include
 `wallet_print.3mf`, aligned `wallet_pla.stl` and optional `wallet_tpu.stl`,
-`wallet_print.step`, an inspection-only `wallet_raised.step` with dummy
-cards, individual part STLs and `wallet_report.json`. Import the printing
-3MF as one assembly and preserve its part positions. Assign the one named
+`wallet_print.step`, inspection-only `wallet_stowed.step` and
+`wallet_raised.step` with dummy cards, individual part STLs and
+`wallet_report.json`. Import the printing 3MF as one assembly and preserve
+its part positions. Assign the one named
 TPU flexure to TPU 95A in the mixed version; everything else is PLA.
 
 With `--tracker-slot`, default export directory names end in `_tracker`
