@@ -27,7 +27,8 @@ class TrackerOptionTests(unittest.TestCase):
         self.assertIsNone(wallet.make_tracker_card(p))
         self.assertAlmostEqual(p.back_outer_y, 9.4)
         for kwargs in ({'tracker_thickness': 0}, {'tracker_thickness': float('nan')},
-                       {'tracker_divider': .4}, {'axial_clearance': 0}):
+                       {'tracker_divider': .4}, {'axial_clearance': 0},
+                       {'tracker_rail_width': .4}, {'tracker_divider_clearance': .2}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 wallet.WalletParameters(tracker_slot=True, **kwargs)
 
@@ -43,16 +44,30 @@ class TrackerOptionTests(unittest.TestCase):
         self.assertEqual(style, 'mixed')
         self.assertEqual(output, Path('output/parametric_wallet/4_cards_mixed_tracker'))
 
+    def test_divider_levels_follow_mechanism_travel_and_latch_position(self):
+        base = wallet.WalletParameters(tracker_slot=True)
+        shorter_travel = replace(base, travel_degrees=30)
+        longer_relief = replace(base, catch_length=28)
+        self.assertLess(shorter_travel.tracker_divider_top_z, base.tracker_divider_top_z)
+        self.assertLess(longer_relief.tracker_rail_top_z, base.tracker_rail_top_z)
+        self.assertEqual(longer_relief.tracker_divider_top_z, base.tracker_divider_top_z)
+        # A tall cam reaches its highest point before the travel endpoint.
+        for p in (base, shorter_travel, replace(base, card_rest_z=60)):
+            cam = wallet.make_lifter(p)
+            for step in range(12):
+                moved = wallet.lift_location(p, p.travel_degrees*step/11)*cam
+                self.assertLessEqual(moved.bounding_box().max.Z+p.tracker_divider_clearance,
+                                     p.tracker_divider_top_z+1e-5)
+
 
 class TrackerNotchTests(unittest.TestCase):
-    def test_half_moon_passes_through_every_wall_at_each_capacity(self):
+    def test_half_moon_passes_through_full_height_walls_at_each_capacity(self):
         for count in range(3, 10):
             p = wallet.WalletParameters(card_count=count, tracker_slot=True, top_catches=False)
             case = wallet.make_case(p)
             self.assertTrue(case.is_valid)
             self.assertEqual(len(case.solids()), 1)
-            walls = ((0, p.front_wall), (p.back_inner_y, p.tracker_divider),
-                     (p.rear_wall_inner_y, p.back_wall))
+            walls = ((0, p.front_wall), (p.rear_wall_inner_y, p.back_wall))
             for start, thickness in walls:
                 with self.subTest(cards=count, wall_start=start):
                     middle = start+thickness/2
@@ -65,6 +80,65 @@ class TrackerNotchTests(unittest.TestCase):
             mesh = Mesher()
             mesh.add_shape(case, linear_deflection=.01)
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
+
+
+class TrackerDividerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.builds = [wallet.make_wallet(wallet.WalletParameters(card_count=n, tracker_slot=True), style)
+                      for n, style in ((3, 'none'), (6, 'hinged'), (9, 'mixed'))]
+
+    def test_low_wall_covers_the_actual_lifter_through_full_travel(self):
+        for build in self.builds:
+            p = build.parameters
+            with self.subTest(cards=p.card_count, clip=build.clip_style):
+                for fraction in (0, .25, .5, .75, 1):
+                    moved = wallet.lift_location(p, fraction*p.travel_degrees)*build.lifter
+                    self.assertLessEqual(moved.bounding_box().max.Z+p.tracker_divider_clearance,
+                                         p.tracker_divider_top_z+1e-5)
+                    self.assertLess(abs(common_volume(build.case, moved)), 1e-6)
+
+    def test_solid_shield_open_centre_and_rails_stopping_below_latches(self):
+        for build in self.builds:
+            p, case = build.parameters, build.case
+            middle = (p.back_inner_y+p.tracker_front_y)/2
+            with self.subTest(cards=p.card_count, clip=build.clip_style):
+                bottom, top = p.card_rest_z+.4, p.tracker_divider_top_z-.4
+                shield = Pos(0, middle, (bottom+top)/2)*Box(
+                    p.inner_width-.4, p.tracker_divider-.4, top-bottom)
+                self.assertAlmostEqual(common_volume(case, shield), shield.volume, places=5)
+                bottom, top = p.tracker_divider_top_z+min(2, p.tracker_rail_width)+.4, p.height-.1
+                opening = Pos(0, middle, (bottom+top)/2)*Box(
+                    p.inner_width-2*p.tracker_rail_width-.4, p.tracker_divider-.4, top-bottom)
+                self.assertLess(abs(common_volume(case, opening)), 1e-6)
+                for sign in (-1, 1):
+                    x = sign*(p.inner_width/2-p.tracker_rail_width/2)
+                    bottom, top = p.tracker_divider_top_z+2.4, p.tracker_rail_top_z-.4
+                    rail = Pos(x, middle, (bottom+top)/2)*Box(
+                        p.tracker_rail_width-.4, p.tracker_divider-.4, top-bottom)
+                    self.assertAlmostEqual(common_volume(case, rail), rail.volume, places=5)
+                    for z in (p.tracker_rail_top_z+.4, p.catch_base_z+6):
+                        air = Pos(x, middle, z)*Box(p.tracker_rail_width-.4, p.tracker_divider-.4, .2)
+                        self.assertLess(abs(common_volume(case, air)), 1e-6)
+                    # The retaining nose itself stays continuous across both pockets.
+                    nose = Pos(sign*(p.inner_width/2-p.catch_projection+.25),
+                               middle, p.height-1.7)*Box(.1, .2, .1)
+                    self.assertAlmostEqual(common_volume(case, nose), nose.volume, places=6)
+
+    def test_tracker_floor_fit_and_print_mesh_survive_the_open_divider(self):
+        for build in self.builds:
+            p = build.parameters
+            with self.subTest(cards=p.card_count, clip=build.clip_style):
+                self.assertTrue(build.case.is_valid)
+                self.assertEqual(len(build.case.solids()), 1)
+                tracker = wallet.make_tracker_card(p)
+                self.assertLess(abs(common_volume(build.case, tracker)), 1e-6)
+                floor = Pos(0, (p.tracker_front_y+p.tracker_back_y)/2,
+                            p.card_rest_z-.2)*Box(p.card_width, p.tracker_back_y-p.tracker_front_y-.1, .3)
+                self.assertAlmostEqual(common_volume(build.case, floor), floor.volume, places=5)
+                mesh = Mesher()
+                mesh.add_shape(build.case, linear_deflection=.01)
+                self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
 
 
 class TrackerGeometryTests(unittest.TestCase):
@@ -92,8 +166,9 @@ class TrackerGeometryTests(unittest.TestCase):
                 middle = (p.tracker_front_y+p.tracker_back_y)/2
                 floor = Pos(0, middle, p.card_rest_z-.2)*Box(
                     p.card_width, p.tracker_back_y-p.tracker_front_y-.04, .3)
-                divider = Pos(0, (p.back_inner_y+p.tracker_front_y)/2, 45)*Box(
-                    p.card_width, p.tracker_divider-.04, 60)
+                low, high = p.card_rest_z+.4, p.tracker_divider_top_z-.4
+                divider = Pos(0, (p.back_inner_y+p.tracker_front_y)/2, (low+high)/2)*Box(
+                    p.card_width, p.tracker_divider-.04, high-low)
                 pocket = Pos(0, middle, 45)*Box(
                     p.card_width, p.tracker_back_y-p.tracker_front_y-.04, 60)
                 self.assertAlmostEqual(common_volume(build.case, floor), floor.volume, places=5)
@@ -156,8 +231,7 @@ class TrackerGeometryTests(unittest.TestCase):
                         (p.tracker_front_y+p.tracker_back_y)/2, p.height-1.4)*Box(
                             .1, p.tracker_back_y-p.tracker_front_y-.4, .3)
                     self.assertAlmostEqual(common_volume(build.case, mouth), mouth.volume, places=6)
-                    for y in ((p.back_inner_y+p.tracker_front_y)/2,
-                              p.rear_wall_inner_y+p.back_wall/2):
+                    for y in (p.front_wall/2, p.rear_wall_inner_y+p.back_wall/2):
                         gap = Pos(sign*p.catch_face_end_x, y, p.catch_base_z+.2)*Box(.1, .1, .1)
                         self.assertLess(abs(common_volume(build.case, gap)), 1e-6)
 

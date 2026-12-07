@@ -533,10 +533,10 @@ force still need a physical trial.
 `catch_length`, `catch_face_gap` and `catch_projection` adjust this design;
 `side_wall` sets the corner wall thickness. Parameter validation keeps the
 lower relief ends clear of the card edges. `top_catches=False` removes the
-noses and face cuts. With the tracker option, matching relief in the
-compartment divider lets the same top corners flex. Both compartments
-share these corner clamps; the tracker stays on its independent fixed
-floor and does not move with the lifter.
+noses and face cuts. With the tracker option, the divider rails stop below
+the face relief so the same top corners can flex. Both compartments share
+these corner clamps; the tracker stays on its independent fixed floor and
+does not move with the lifter.
 
 ![Wallet interior with the back wall hidden](docs/parametric_wallet_inside.png)
 
@@ -569,13 +569,26 @@ applies to the lifting cards**; the tracker is an additional card. The
 option is off by default.
 
 The tracker rests on a fixed ledge at the same height as the stowed cards.
-A **0.8 mm divider** (`tracker_divider`) separates it from the card lifter.
-The shared top corner clamps retain it. A **6 mm radius half-moon notch**
-runs through the front wall, compartment divider and rear wall, providing
-aligned finger access for manual removal and charging. The tracker stays
-at its seated height when the button raises the other cards.
+A **0.8 mm divider** (`tracker_divider`) shields the full card-lifter sweep.
+Its height follows the mechanism plus **0.8 mm clearance**
+(`tracker_divider_clearance`), rounded up to a 0.2 mm increment. With the
+defaults, the lifter reaches **43.04 mm** and the solid divider ends at
+**44 mm**. The centre above it is open.
 
-![Aligned half-moon notch through all three walls](docs/parametric_wallet_notch.png)
+Two **2 mm-wide side rails** (`tracker_rail_width`) continue to **72.6 mm**,
+just below the top latch cutouts at 73.2 mm. Their height follows the
+latch position, leaving room for its rounded slot ends and flexing corners.
+The rail roots and exposed edges are rounded for card insertion. The
+retaining noses stay continuous across both card compartments.
+
+![Low lifter shield and side rails with the broad walls hidden](docs/parametric_wallet_divider.png)
+
+The shared top corner clamps retain the tracker. A **6 mm radius half-moon
+notch** aligns the front and rear walls above the open divider for manual
+removal and charging. The tracker stays at its seated height when the
+button raises the other cards.
+
+![Aligned half-moon access above the open divider](docs/parametric_wallet_notch.png)
 
 ![Fixed tracker pocket with the lifting cards raised](docs/parametric_wallet_tracker.png)
 
@@ -679,8 +692,9 @@ bending. This is a new mechanical prototype: card retention, sliding force,
 pivot freedom, spring fatigue and print reliability need a physical trial
 before treating it as a finished wallet.
 
-Tracker checks cover a fixed floor and divider below the notch, finger
-access through all three walls at every card capacity, no contact with the
-moving lifter, stationary inspection positions, retention and removal
-clearance, different tracker thicknesses, both clip mounts, and inspection
-proxies being excluded from printing exports.
+Tracker checks cover the fixed floor, the low shield above the real lifter
+sweep, open centre, side rails ending below the latch relief, finger
+access through the full-height walls, no contact with the moving lifter,
+stationary inspection positions, retention and removal clearance, different
+tracker thicknesses, both clip mounts, and inspection proxies being excluded
+from printing exports.

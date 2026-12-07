@@ -7,7 +7,7 @@ existing money clip mounts on the back (+Y). Dimensions are millimetres.
 import argparse
 from copy import deepcopy
 from dataclasses import dataclass, field
-from math import atan2, cos, degrees, isfinite, radians, sin
+from math import atan2, ceil, cos, degrees, floor, isfinite, radians, sin
 from pathlib import Path
 import json
 
@@ -61,6 +61,8 @@ class WalletParameters:
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
     tracker_divider: float = 0.8
+    tracker_divider_clearance: float = 0.8
+    tracker_rail_width: float = 2.0
 
     def __post_init__(self):
         if isinstance(self.card_count, bool) or not isinstance(self.card_count, int) or not 3 <= self.card_count <= 9:
@@ -76,6 +78,10 @@ class WalletParameters:
                 raise ValueError('tracker_thickness must be a positive finite measurement in mm')
             if not isfinite(self.tracker_divider) or self.tracker_divider < .8:
                 raise ValueError('The fixed tracker divider must be at least 0.8 mm thick')
+            if not isfinite(self.tracker_divider_clearance) or self.tracker_divider_clearance < .4:
+                raise ValueError('Keep at least 0.4 mm above the full lifter sweep')
+            if not .8 <= self.tracker_rail_width < self.inner_width/2-1:
+                raise ValueError('Tracker side rails must be at least 0.8 mm wide and leave an open centre')
             if self.axial_clearance <= 0:
                 raise ValueError('The tracker slot needs positive axial_clearance for fit and catch gaps')
         if not 0 < self.card_corner_radius < min(self.card_width, self.card_height)/2:
@@ -110,6 +116,8 @@ class WalletParameters:
             raise ValueError('The thumb-button stem must stay below the resting cards')
         if self.button_z-self.button_height/2 < -1e-6:
             raise ValueError('The thumb button must not extend below the print bed')
+        if self.tracker_slot and self.tracker_rail_top_z <= self.tracker_divider_top_z+2:
+            raise ValueError('The latch cutouts must leave room for rails above the lifter shield')
 
     @property
     def inner_width(self):
@@ -142,6 +150,28 @@ class WalletParameters:
     @property
     def tracker_back_y(self):
         return self.tracker_front_y+self.tracker_thickness+2*self.axial_clearance
+
+    @property
+    def lifter_sweep_top_z(self):
+        """Highest bearing point over the complete allowed rotation."""
+        radius = self.lifter_end_radius
+        arm = self.pivot_x-self.longest_toe_x-radius
+        rise = self.card_rest_z-radius-self.pivot_z
+        angles = [0, self.travel_degrees]
+        peak = degrees(atan2(arm, rise))
+        if 0 < peak < self.travel_degrees:
+            angles.append(peak)
+        return self.pivot_z+radius+max(arm*sin(radians(a))+rise*cos(radians(a)) for a in angles)
+
+    @property
+    def tracker_divider_top_z(self):
+        return ceil((self.lifter_sweep_top_z+self.tracker_divider_clearance)/.2)*.2
+
+    @property
+    def tracker_rail_top_z(self):
+        rim = min(self.rim_radius, self.catch_face_gap/4)
+        limit = self.catch_base_z-self.catch_face_gap/2-rim-self.axial_clearance
+        return floor(limit/.2)*.2
 
     @property
     def rear_wall_inner_y(self):
@@ -274,7 +304,7 @@ def make_top_catch(p, sign, front_y=None, back_y=None):
     envelope = Pos(0, p.height/2)*RectangleRounded(p.outer_width, p.height, p.corner_radius)
     profile = make_face(outline.edges()) & envelope
     front_y = p.front_wall if front_y is None else front_y
-    back_y = p.back_inner_y if back_y is None else back_y
+    back_y = p.rear_wall_inner_y if back_y is None else back_y
     return y_extrude(profile, front_y, back_y-front_y)
 
 
@@ -302,7 +332,7 @@ def add_top_catches(case, p, slot_front=None, slot_back=None):
     if not p.top_catches:
         return case
     slot_front = p.front_wall if slot_front is None else slot_front
-    slot_back = p.back_inner_y if slot_back is None else slot_back
+    slot_back = p.rear_wall_inner_y if slot_back is None else slot_back
     for sign in (-1, 1):
         case = case.fuse(make_top_catch(p, sign, slot_front, slot_back))
     return case
@@ -322,7 +352,18 @@ def make_case(p):
             p.inner_width, p.tracker_back_y-p.tracker_front_y, p.height,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = case-pocket
-        # Align finger access through the front, divider and rear walls.
+        # Keep a low lifter shield and two rails below the latch flexures.
+        window_height = p.height-p.tracker_divider_top_z+4
+        window_width = p.inner_width-2*p.tracker_rail_width
+        opening = Pos(0, 0, p.tracker_divider_top_z+window_height/2)*y_extrude(
+            RectangleRounded(window_width, window_height,
+                             min(2, p.tracker_rail_width, window_width/4)),
+            p.back_inner_y, p.tracker_divider)
+        above_rails = Pos(-p.inner_width/2, p.back_inner_y, p.tracker_rail_top_z)*Box(
+            p.inner_width, p.tracker_divider, p.height-p.tracker_rail_top_z+.1,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        case = case-opening-above_rails
+        # Align finger access across the remaining full-height walls.
         case = case-y_cylinder(0, -.1, p.height, 6, p.back_outer_y+.2)
     # Open the floor around the moving comb. Its bottom prints directly on
     # the bed, rather than starting with a long unsupported internal arm.
@@ -336,8 +377,6 @@ def make_case(p):
     case = case-y_cylinder(p.pivot_x, p.front_wall, p.pivot_z,
                           p.hub_radius+p.radial_clearance, p.back_inner_y-p.front_wall)
     case = add_top_catches(case, p)
-    if p.tracker_slot:
-        case = add_top_catches(case, p, p.tracker_front_y, p.tracker_back_y)
     pivot_wall = p.tracker_divider if p.tracker_slot else p.back_wall
     axle = y_cylinder(p.pivot_x, p.front_wall/2, p.pivot_z, p.pin_diameter/2,
                       p.back_inner_y+pivot_wall/2-p.front_wall/2)
@@ -345,8 +384,6 @@ def make_case(p):
     case = round_case_edges(case, p)
     if p.top_catches:
         faces = [(-.1, p.front_wall+.2), (p.rear_wall_inner_y-.1, p.back_wall+.2)]
-        if p.tracker_slot:
-            faces.append((p.back_inner_y-.1, p.tracker_divider+.2))
         cutters = []
         for front, depth in faces:
             for sign in (-1, 1):
@@ -415,7 +452,10 @@ def round_case_edges(case, p):
         drive_rim = (abs(point.Y-p.front_wall) < 1e-5
                      and slot.min.X-1e-5 <= point.X <= slot.max.X+1e-5
                      and slot.min.Z-1e-5 <= point.Z <= slot.max.Z+1e-5)
-        if not (on_outer_profile(point) or mouth or drive_rim):
+        divider_rim = (p.tracker_slot and point.Z >= p.tracker_divider_top_z-1e-5
+                       and abs(point.X) <= p.inner_width/2+1e-5
+                       and any(abs(point.Y-y) < 1e-5 for y in (p.back_inner_y, p.tracker_front_y)))
+        if not (on_outer_profile(point) or mouth or drive_rim or divider_rim):
             continue
         if case.is_inside(point+(n1-n2).normalized()*.002):
             continue  # Concave fillets would add material into a clearance.
@@ -670,6 +710,10 @@ def export_design(p, clip_style, output):
               'tracker_slot': {'enabled': p.tracker_slot,
                                'card_thickness_mm': p.tracker_thickness if p.tracker_slot else None,
                                'divider_thickness_mm': p.tracker_divider if p.tracker_slot else None,
+                               'divider_top_z_mm': p.tracker_divider_top_z if p.tracker_slot else None,
+                               'rail_width_mm': p.tracker_rail_width if p.tracker_slot else None,
+                               'rail_top_z_mm': p.tracker_rail_top_z if p.tracker_slot else None,
+                               'lifter_sweep_top_z_mm': p.lifter_sweep_top_z,
                                'clearance_per_face_mm': p.axial_clearance if p.tracker_slot else None,
                                'added_depth_mm': p.rear_wall_inner_y-p.back_inner_y,
                                'floor_z_mm': p.card_rest_z if p.tracker_slot else None,
