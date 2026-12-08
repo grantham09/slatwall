@@ -84,6 +84,22 @@ class CarrierTests(unittest.TestCase):
                                     align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertAlmostEqual(common_volume(plate, spine), spine.volume, places=5)
 
+    def test_upper_catches_grow_at_45_degrees_without_flat_overhangs(self):
+        for half, side in product((18.5, 29.49), (-1, 1)):
+            carrier = load.make_carrier(half, side=side)
+            for y, sign in product(load.LEFT_MAGNET_Y, (-1, 1)):
+                for z in (2.32, 2.36, 2.4, 2.44, 2.48, 2.52):
+                    # A 45-degree underside moves inward by exactly the
+                    # layer rise, through the intended magnet contact edge.
+                    edge = clip.MAGNET_WIDTH/2+load.CATCH_UNDERSIDE-z
+                    plastic = load.handed(Pos(sign*1.8, y+sign*(edge+.025), z)*Box(.05, .01, .01), side)
+                    air = load.handed(Pos(sign*1.8, y+sign*(edge-.025), z)*Box(.05, .01, .01), side)
+                    self.assertAlmostEqual(common_volume(carrier, plastic), plastic.volume, places=7)
+                    self.assertLess(common_volume(carrier, air), 1e-8)
+                for x in (-4.2, 4.2):
+                    stop = load.handed(Pos(x, y+sign*2.55, .1)*Box(.1, .1, .1), side)
+                    self.assertAlmostEqual(common_volume(carrier, stop), stop.volume, places=7)
+
     def test_solid_caps_cover_the_entire_loading_aperture(self):
         for half_width, open_back in ((18.5, False), (29.49, True)):
             height = 2.4-load.BACKING if open_back else load.CHANNEL_DEPTH

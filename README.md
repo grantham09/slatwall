@@ -689,12 +689,16 @@ to flex 0.25 mm with at least 0.15 mm clearance from a loaded magnet.
 
 The carrier frame is **2.6 mm thick**. Each magnet seats on **0.2 mm corner
 stops**, then clicks beneath two opposed flexible catches with curved
-entries. Their walls are **0.8 mm** thick with **0.4 mm relief gaps**.
+entries and **45-degree undersides**. The upper tabs build inward gradually
+without a flat unsupported ledge; the bottom stops remain flat on the bed.
+Their walls are **0.8 mm** thick with **0.4 mm relief gaps**.
 The retaining ledges remain present when sliced at 0.2 mm layer height.
 The 2 mm magnet has 0.2 mm total clearance between the stops and catches.
 Press magnets in from the carrier's upper face before sliding it into place.
 
 ![Magnet seating on the corner stops beneath flexible catches](docs/side_loading_snap_carrier.png)
+
+[Section through the sloped upper catch](docs/side_loading_catch_profile.png)
 
 The carriers need **2.8 mm-deep channels**, making the side-loading plates
 **4.0 mm thick** instead of 3.4 mm. The recessed tail covers are 1.6 mm thick

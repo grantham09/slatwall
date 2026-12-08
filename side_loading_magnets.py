@@ -23,7 +23,7 @@ CHANNEL_HALF_HEIGHT = CARRIER_HEIGHT/2+.2
 INSTALL_Z = BACKING
 MAGNET_SEAT_Z = .3
 STOP_THICKNESS = .2
-CATCH_UNDERSIDE = CARRIER_THICKNESS-.2
+CATCH_UNDERSIDE = CARRIER_THICKNESS-.2  # Contact height at the nominal magnet edge.
 MAGNET_CATCH_BEAM = .8
 MAGNET_CATCH_REACH = .25
 MAGNET_CATCH_LENGTH = 5.6
@@ -179,8 +179,8 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
     for y in LEFT_MAGNET_Y:
         frame -= Pos(0, y, -.1)*extrude(
             RectangleRounded(*WINDOW_SIZE, .2), amount=CARRIER_THICKNESS+.2)
-        # Diagonal fingers flex in the bed plane. Their curved entries
-        # retain a real ledge at 0.2 mm layer centres.
+        # Diagonal fingers flex in the bed plane. The upper catches grow
+        # inward at 45 degrees and keep a ledge at 0.2 mm layer centres.
         span = MAGNET_CATCH_LENGTH+.4
         for sign in (-1, 1):
             edge = WINDOW_SIZE[1]/2
@@ -197,12 +197,14 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
             frame -= Pos(free, y+(edge-.2 if sign > 0 else -edge-MAGNET_CATCH_BEAM), -.1)*Box(
                 .4, MAGNET_CATCH_BEAM+.2, CARRIER_THICKNESS+.2,
                 align=(Align.MIN, Align.MIN, Align.MIN))
-            tip = (sign*(edge-MAGNET_CATCH_REACH), CATCH_UNDERSIDE)
+            ramp_start = CATCH_UNDERSIDE-(edge-clip.MAGNET_WIDTH/2)
+            tip_z = ramp_start+MAGNET_CATCH_REACH
+            tip = (sign*(edge-MAGNET_CATCH_REACH), tip_z)
             top = (sign*edge, CARRIER_THICKNESS)
             with BuildLine() as outline:
-                Polyline(tip, (sign*(edge+.3), CATCH_UNDERSIDE),
+                Polyline(tip, (sign*edge, ramp_start), (sign*(edge+.3), ramp_start),
                          (sign*(edge+.3), CARRIER_THICKNESS), top)
-                Bezier(top, (tip[0], (CATCH_UNDERSIDE+CARRIER_THICKNESS)/2), tip)
+                Bezier(top, (tip[0], (tip_z+CARRIER_THICKNESS)/2), tip)
             lip = make_face(outline.edges())
             lip_x = span/2-.4-1.6 if sign > 0 else -span/2+.4
             frame = frame.fuse(Pos(lip_x, y, 0)*extrude(
