@@ -35,13 +35,16 @@ WINDOW_SIZE = (clip.MAGNET_LENGTH+.2, clip.MAGNET_WIDTH+.2)
 LATCH_BEAM = .8
 LATCH_LENGTH = 8.5
 LATCH_REACH = .45
-TAIL_INSET = 0.0
 MOUTH_LENGTH = .8
 MOUTH_OVERLAP = .6
 MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
-PLATE_ENTRY_SIDE_CLEARANCE = .1
 LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
+GUIDE_SPREAD_RATIO = 1.55  # Horizontal growth stays below the layer rise upright.
+CONNECTOR_CLEARANCE = .1
+CONNECTOR_THICKNESS = .8
+FIT_TEST_ROWS = (12.0, 34.0)
+FIT_TEST_HEIGHT = 48.0
 MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
 LEFT_MAGNET_Y = tuple(y for y in MAGNET_Y if y < 0)
 
@@ -100,7 +103,7 @@ def release_opening(row, side=-1):
     return handed(cut, side)
 
 
-def plate_cavities(*, latch=True, rows=clip.MAGNET_ROWS):
+def plate_cavities(*, latch=True, rows=clip.MAGNET_ROWS, recessed=False, back_wall=2.4):
     cuts = []
     for i, row in enumerate(rows):
         for side in (-1, 1):
@@ -110,70 +113,89 @@ def plate_cavities(*, latch=True, rows=clip.MAGNET_ROWS):
                 if i == 0:
                     cuts.extend((latch_pocket(row, side), release_opening(row, side)))
     if latch and len(rows) > 1:
-        cuts.extend(connector_seat(clip.WIDTH/2, 2.4, False, rows, side) for side in (-1, 1))
+        cuts.extend(connector_seat(back_wall, recessed, rows, side) for side in (-1, 1))
     return Compound(cuts)
 
 
 def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
-    """Open guides extend through the wallet rim; upper edges climb at 45 degrees."""
+    """Open, symmetric scallops blend the channel floor into the wallet face."""
     if back_wall < 2.2:
         raise ValueError('Side loading needs at least a 2.2 mm wallet back wall')
     cuts = []
-    for i, row in enumerate(rows):
+    for row in rows:
         low, high = BACKING, max(back_wall, PLATE_THICKNESS)+.2
-        half = CHANNEL_HALF_HEIGHT
-        guide = depth_prism([(row-half, low), (row+half, low),
-                            (row+half+high-low, high), (row-half, high)],
-                           -half_width-.2, TAIL_END)
+        half = CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE
+        spread = GUIDE_SPREAD_RATIO*(back_wall-low)
+        with BuildLine() as outline:
+            Polyline((-half, low), (half, low))
+            Bezier((half, low), (half+spread/3, low),
+                   (half+2*spread/3, back_wall), (half+spread, back_wall))
+            Polyline((half+spread, back_wall), (half+spread+1, back_wall),
+                     (half+spread+1, high), (-half-spread-1, high),
+                     (-half-spread-1, back_wall), (-half-spread, back_wall))
+            Bezier((-half-spread, back_wall), (-half-2*spread/3, back_wall),
+                   (-half-spread/3, low), (-half, low))
+        guide = Pos(row, TAIL_END, 0)*extrude(
+            Plane.XZ*make_face(outline.edges()), amount=half_width+TAIL_END+.2, dir=(0, -1, 0))
         for side in (-1, 1):
-            cuts.extend((handed(guide, side),
-                         mouth_seat(row, half_width, open_back=True, back_wall=back_wall, side=side)))
-            if i == 0:
-                cuts.extend((latch_pocket(row, side), release_opening(row, side)))
-    if len(rows) > 1:
-        cuts.extend(connector_seat(half_width, back_wall, True, rows, side) for side in (-1, 1))
+            cuts.append(handed(guide, side))
     return Compound(cuts)
 
 
-def connector_seat(half_width, back_wall, open_back, rows, side):
-    """Only a shallow outside-edge rebate connects the two blind pockets."""
-    height = back_wall-BACKING if open_back else CHANNEL_DEPTH
-    pieces = [Pos(a+6-.1, -half_width-.2, BACKING)*Box(
-        b-a-12+.2, MOUTH_LENGTH+.3, height+.1,
-        align=(Align.MIN, Align.MIN, Align.MIN)) for a, b in zip(rows, rows[1:])]
+def connector_base(back_wall, recessed):
+    if not recessed:
+        return 0.0
+    base = round(PLATE_THICKNESS-INSTALL_Z-CONNECTOR_THICKNESS, 2)
+    if base < back_wall-INSTALL_Z+CONNECTOR_CLEARANCE:
+        raise ValueError('The raised connector needs clearance above the wallet wall')
+    return base
+
+
+def connector_web(a, b, back_wall, recessed, clearance=0):
+    """The fixed tray's raised link passes above the wallet between grooves."""
+    base = max(0, connector_base(back_wall, recessed)-clearance)
+    top = (PLATE_THICKNESS-INSTALL_Z if recessed else CHANNEL_DEPTH)+clearance
+    if recessed:
+        half = CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP
+        left, right = a+half, b-half
+        points = [(a+6-clearance, 0), (left+clearance, 0),
+                  (left+base+clearance, base), (right-base-clearance, base),
+                  (right-clearance, 0), (b-6+clearance, 0),
+                  (b-6+clearance, top), (a+6-clearance, top)]
+        arch = depth_prism(points, TAIL_END-clearance, TAIL_END+MOUTH_LENGTH+clearance)
+        if clearance:
+            return arch
+        y0, y1 = TAIL_END-clearance, TAIL_END+MOUTH_LENGTH+clearance
+        radius = .4+clearance
+        with BuildLine() as outline:
+            Polyline((y0, 0), (y1, 0), (y1, top), (y0+radius, top))
+            Bezier((y0+radius, top), (y0+.448*radius, top),
+                   (y0, top-.448*radius), (y0, top-radius))
+            Polyline((y0, top-radius), (y0, 0))
+        roof = Pos(a+6-clearance, 0, 0)*extrude(
+            Plane.YZ*make_face(outline.edges()), amount=b-a-12+2*clearance, dir=(1, 0, 0))
+        return arch & roof
+    return Pos(a+6-clearance, TAIL_END-clearance, base)*Box(
+        b-a-12+2*clearance, MOUTH_LENGTH+2*clearance, top-base,
+        align=(Align.MIN, Align.MIN, Align.MIN))
+
+
+def connector_seat(back_wall, recessed, rows, side):
+    """A flat seat roof clears the rounded link throughout its sliding stroke."""
+    pieces = [Pos(0, 0, INSTALL_Z)*connector_web(a, b, back_wall, recessed, .1)
+              for a, b in zip(rows, rows[1:])]
     return handed(Compound(pieces), side) if pieces else Compound()
 
 
 def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1, open_back=None):
-    """A two-magnet frame, shaped tail cover and solid overlapping entrance cap."""
-    open_back = half_width > clip.WIDTH/2+.01 if open_back is None else open_back
-    start = -half_width
+    """A short two-magnet frame with its entrance cap at the clip edge."""
+    start = TAIL_END
     half = CARRIER_HEIGHT/2
     beam_inner = -half+LATCH_BEAM
     frame = Pos(0, (start+CARRIER_END)/2)*extrude(
         RectangleRounded(CARRIER_HEIGHT, CARRIER_END-start, .3),
         amount=CARRIER_THICKNESS)
-    tail_height = back_wall-INSTALL_Z if open_back else CARRIER_THICKNESS
-    if tail_height < 1.2:
-        raise ValueError('Keep at least 1.2 mm thickness in the recessed carrier tail')
-    if open_back:
-        frame -= Pos(-half-1, start-.1, tail_height)*Box(
-            CARRIER_HEIGHT+2, TAIL_END-start+.1, CARRIER_THICKNESS+.3,
-            align=(Align.MIN, Align.MIN, Align.MIN))
-        # Fill the angled guide all the way to the wallet's back surface.
-        guide = depth_prism([(-CHANNEL_HALF_HEIGHT+.1, 0), (CHANNEL_HALF_HEIGHT-.1, 0),
-                             (CHANNEL_HALF_HEIGHT-.1+tail_height, tail_height),
-                             (-CHANNEL_HALF_HEIGHT+.1, tail_height)], start, TAIL_END)
-        frame = frame.fuse(guide)
-        # The open wallet guide becomes a peaked tunnel at the plate edge.
-        # Close that inner mouth as well as the outer wallet-wall entrance.
-        peak_half = CHANNEL_HALF_HEIGHT-PLATE_ENTRY_SIDE_CLEARANCE
-        plug = depth_prism([(-peak_half, 0), (peak_half, 0),
-                            (peak_half+CHANNEL_DEPTH/2, CHANNEL_DEPTH/2),
-                            (peak_half, CHANNEL_DEPTH), (-peak_half, CHANNEL_DEPTH)],
-                           TAIL_END, TAIL_END+PLATE_ENTRY_PLUG_LENGTH)
-        frame = frame.fuse(plug)
-    head = depth_prism(mouth_profile(back_wall, open_back), start, start+MOUTH_LENGTH)
+    head = depth_prism(mouth_profile(back_wall, False), start, start+MOUTH_LENGTH)
     frame = frame.fuse(head)
     cut_height = max(CARRIER_THICKNESS, back_wall-BACKING, CHANNEL_DEPTH)+.2
     for y in LEFT_MAGNET_Y:
@@ -255,10 +277,7 @@ def make_plate_insert(half_width=clip.WIDTH/2, back_wall=2.4, *, side=-1,
     pieces = [Pos(row, 0, 0)*make_carrier(half_width, back_wall,
                                         side=-1, open_back=open_back, tooth=tooth and i == 0)
               for i, row in enumerate(rows)]
-    height = back_wall-BACKING if open_back else CHANNEL_DEPTH
-    pieces.extend(Pos(a+6, -half_width, 0)*Box(
-        b-a-12, MOUTH_LENGTH, height, align=(Align.MIN, Align.MIN, Align.MIN))
-                  for a, b in zip(rows, rows[1:]))
+    pieces.extend(connector_web(a, b, back_wall, open_back) for a, b in zip(rows, rows[1:]))
     insert = handed(pieces[0].fuse(*pieces[1:]) if len(pieces) > 1 else pieces[0], side)
     insert.label, insert.color = f'PLA - {"Left" if side == -1 else "Right"} {2*len(rows)}-magnet insert', Color(.90, .65, .20)
     if not insert.is_valid or len(insert.solids()) != 1:
@@ -271,13 +290,13 @@ def make_fit_test(wallet_width=58.98, back_wall=2.4):
     if wallet_width < clip.WIDTH+2 or not 2.2 <= back_wall <= 3:
         raise ValueError('Fit test needs wallet width >= 39 mm and back wall 2.2..3.0 mm')
     half = wallet_width/2
-    rows, height = (8.0, 30.0), 40.0
+    rows, height = FIT_TEST_ROWS, FIT_TEST_HEIGHT
     body = Pos(height/2, 0, 0)*Box(height, wallet_width, back_wall,
                                    align=(Align.CENTER, Align.CENTER, Align.MIN))
     raised = Pos(height/2, 0, back_wall)*Box(
         height, clip.WIDTH, PLATE_THICKNESS-back_wall,
         align=(Align.CENTER, Align.CENTER, Align.MIN))
-    body = body.fuse(raised)-plate_cavities(latch=False, rows=rows)
+    body = body.fuse(raised)-plate_cavities(rows=rows, recessed=True, back_wall=back_wall)
     body -= access_cavities(half, back_wall, rows=rows)
     upright = Rot(0, 0, -90)*Rot(0, -90, 0)*body
     upright.label, upright.color = 'PLA - Upright recessed magnet-loading fit test', Color(.43, .61, .75)

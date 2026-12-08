@@ -666,23 +666,31 @@ or tracker thickness moves the entire clip to the new back wall.
 
 Both plates load from **both side edges**. Each row has two blind pockets,
 leaving a continuous **2.8 mm-wide centre spine** through the full plate
-thickness. The horizontal ribs between rows stay intact. The inner magnets
-move 0.6 mm outward to keep the insert walls printable; matching magnet
+thickness. The interior horizontal ribs between rows stay intact. The inner
+magnets move 0.6 mm outward to keep the insert walls printable; matching magnet
 positions are used on both plates.
 
-On the recessed plate, shaped solid tails fill the angled guides up to the
-wallet's back surface. **Overlapping solid end caps** seat in shallow rebates
-and close the side loading openings; 0.1 mm fit seams remain. Blind finger
-holds leave a solid wall behind the ports. A second **0.8 mm-long peaked
-plug** on each recessed insert fills the full roof profile where the wallet
-guide enters the thicker money-clip plate, with 0.1 mm side clearance.
+The recessed inserts **stop at the edges of the 37 mm-wide money-clip
+plate**, leaving two open loading grooves on each side of the wallet.
+The grooves have symmetric curved shoulders above and below each magnet
+row, with smooth transitions into the 0.8 mm backing and the wallet face.
+The upper curves stay within a 45-degree overhang limit in the upright
+print pose.
+**Peaked end caps** fill the plate entrances and seat in shallow rebates;
+0.1 mm fit seams remain. Blind finger holds leave a solid wall behind the ports.
 Each four-magnet insert has one **0.8 mm-thick, 8.5 mm-long latch arm**.
 Both recessed and closing inserts latch **inside the money-clip plate**.
-The plate skin conceals the flex reliefs, and the exposed wallet tails are
-solid. The other row has no latch reliefs. Open the clip and release each
-latch through its **1 × 1 mm tool opening** on the money-facing surface,
+The plate skin conceals the flex reliefs. The other row has no latch reliefs.
+Open the clip and release each latch through its **1 × 1 mm tool opening**
+on the money-facing surface,
 then pull the insert out. Inserts print flat beside the wallet in PLA,
 including in the mixed-filament version.
+
+The recessed tray's two rows have an **arched connector** at the clip edge,
+so it slides above the wallet wall between the grooves. Its upper surface
+is flush with the money-facing plate. The 45-degree feet leave only a
+**3.2 mm printed bridge**, with a 0.8 mm-thick web and a rounded outer edge.
+It clears wallet walls from 2.2 to 3.0 mm thick.
 
 The row frames are **12.4 mm tall**, giving the internal latch enough room
 to flex 0.25 mm with at least 0.15 mm clearance from a loaded magnet.
@@ -701,8 +709,8 @@ Press magnets in from the carrier's upper face before sliding it into place.
 [Section through the sloped upper catch](docs/side_loading_catch_profile.png)
 
 The carriers need **2.8 mm-deep channels**, making the side-loading plates
-**4.0 mm thick** instead of 3.4 mm. The recessed tail covers are 1.6 mm thick
-with the default wallet wall; the closed-plate end caps are 2.8 mm deep.
+**4.0 mm thick** instead of 3.4 mm. The end caps on both plates are 2.8 mm deep;
+the fixed tray's raised connector reaches 3.2 mm above its print bed.
 The catches add about 0.2 mm of plastic in
 front of each magnet, giving a minimum 0.6 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
@@ -719,8 +727,8 @@ original clearances; the TPU flexure web remains 0.8 mm thick.
 
 Start with the [side-loading fit test](models/side_loading_fit_test.3mf):
 one upright two-row wall sample and two opposed inserts, using eight magnets.
-It includes the centre spine, guides, latches and port covers. To regenerate
-it for a different wallet width or back-wall thickness:
+It includes the centre spine, open scallops, raised links, latches and port
+covers. To regenerate it for a different wallet width or back-wall thickness:
 
 ```sh
 uv run side_loading_magnets.py --wallet-width 58.98 --back-wall 2.4
@@ -740,9 +748,9 @@ and imported Cascade-wallet scripts retain their original cap design.
 
 ![Native wallet with mixed-filament clip](docs/parametric_wallet_mixed.png)
 
-![Seated inserts cover the loading ports](docs/side_loading_closed.png)
+![Short seated inserts leave the curved wallet grooves open](docs/side_loading_closed.png)
 
-![Solid wallet tails, peaked entry plugs and one internal latch](docs/side_loading_peaked_entry.png)
+![Short recessed insert with a raised connector and internal latch](docs/side_loading_peaked_entry.png)
 
 ![Cutaway showing the centre spine and opposed inserts](docs/side_loading_wallet.png)
 

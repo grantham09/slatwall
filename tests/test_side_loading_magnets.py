@@ -6,7 +6,7 @@ from unittest.mock import patch
 from contextlib import redirect_stdout
 from io import StringIO
 
-from build123d import Align, Box, Mesher, Pos, Rot
+from build123d import Align, Box, GeomType, Mesher, Plane, Pos, Rot
 
 import magnetic_money_clip as clip
 import parametric_wallet as wallet
@@ -33,7 +33,7 @@ class CarrierTests(unittest.TestCase):
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
         rotation = Rot(0, 0, -90)*Rot(0, -90, 0)
         for side in (-1, 1):
-            frame = load.make_plate_insert(29.49, tooth=False, side=side, rows=(8, 30))
+            frame = load.make_plate_insert(29.49, tooth=False, side=side, rows=load.FIT_TEST_ROWS)
             for distance in (0, .5, 10, 30, 60.98):
                 self.assertLess(common_volume(body, rotation*Pos(0, side*distance, load.INSTALL_Z)*frame), 1e-6)
 
@@ -83,6 +83,10 @@ class CarrierTests(unittest.TestCase):
         spine = Pos(27, 0, .01)*Box(18, load.CENTER_SPINE_WIDTH-.02, load.PLATE_THICKNESS-.02,
                                     align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertAlmostEqual(common_volume(plate, spine), spine.volume, places=5)
+        for side in (-1, 1):
+            backing = Pos(35, side*18, 0)*Box(.5, .2, load.BACKING,
+                align=(Align.CENTER, Align.CENTER, Align.MIN))
+            self.assertAlmostEqual(common_volume(plate, backing), backing.volume, places=6)
 
     def test_upper_catches_grow_at_45_degrees_without_flat_overhangs(self):
         for half, side in product((18.5, 29.49), (-1, 1)):
@@ -102,19 +106,47 @@ class CarrierTests(unittest.TestCase):
 
     def test_solid_caps_cover_the_entire_loading_aperture(self):
         for half_width, open_back in ((18.5, False), (29.49, True)):
-            height = 2.4-load.BACKING if open_back else load.CHANNEL_DEPTH
+            height = load.CHANNEL_DEPTH
             h = load.CHANNEL_HALF_HEIGHT
-            profile = ([(-h, 0), (h, 0), (h+height, height), (-h, height)] if open_back else
-                       [(-h, 0), (h, 0), (h+height/2, height/2), (h, height), (-h, height)])
+            profile = [(-h, 0), (h, 0), (h+height/2, height/2), (h, height), (-h, height)]
             for side in (-1, 1):
                 insert = load.make_carrier(half_width, side=side, open_back=open_back)
                 # Beyond the blind finger recess and before the latch's
                 # relief, the end cap closes the whole aperture silhouette.
-                opening = load.handed(load.depth_prism(profile, -half_width+.4, -half_width+.5), side)
+                opening = load.handed(load.depth_prism(profile, -clip.WIDTH/2+.4, -clip.WIDTH/2+.5), side)
                 self.assertAlmostEqual(common_volume(insert, opening), opening.volume, places=5)
-                if open_back:
-                    cover = Pos(7, side*(half_width-5), height-.1)*Box(.3, .4, .1)
-                    self.assertAlmostEqual(common_volume(insert, cover), cover.volume, places=6)
+
+    def test_open_wallet_guides_are_symmetric_smooth_and_self_supporting(self):
+        for wall in (2.2, 2.4, 3.0):
+            guide = load.access_cavities(29.49, wall, rows=(0,))
+            for plane in (Plane.XZ, Plane.YZ):
+                self.assertAlmostEqual(common_volume(guide, guide.mirror(plane)), guide.volume, places=5)
+            curves = [e for e in guide.edges() if e.geom_type == GeomType.BEZIER]
+            self.assertGreaterEqual(len(curves), 4)
+            for curve in curves:
+                for t in (0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1):
+                    tangent = curve.tangent_at(t)
+                    self.assertLessEqual(abs(tangent.Z), abs(tangent.X)+1e-6)
+                self.assertAlmostEqual(curve.tangent_at(0).Z, 0, places=6)
+                self.assertAlmostEqual(curve.tangent_at(1).Z, 0, places=6)
+
+    def test_recessed_connector_has_sloped_feet_and_a_short_bridge(self):
+        a, b = clip.MAGNET_ROWS
+        left = a+load.CHANNEL_HALF_HEIGHT+load.MOUTH_OVERLAP
+        right = b-load.CHANNEL_HALF_HEIGHT-load.MOUTH_OVERLAP
+        for wall in (2.2, 2.4, 3.0):
+            tray = load.make_plate_insert(29.49, wall, open_back=True)
+            base = load.connector_base(wall, True)
+            self.assertAlmostEqual(right-left-2*base, 3.2, places=6)
+            self.assertGreaterEqual(base+load.INSTALL_Z-wall, .1-1e-6)
+            for z in (.4, 1.0, 1.6, 2.2):
+                for x, direction in ((left+z, -1), (right-z, 1)):
+                    plastic = Pos(x+direction*.025, load.TAIL_END+.4, z)*Box(.01, .1, .01)
+                    air = Pos(x-direction*.025, load.TAIL_END+.4, z)*Box(.01, .1, .01)
+                    self.assertAlmostEqual(common_volume(tray, plastic), plastic.volume, places=7)
+                    self.assertLess(common_volume(tray, air), 1e-8)
+            bridge = Pos((a+b)/2, load.TAIL_END+.4, base+.1)*Box(3, .1, .1)
+            self.assertAlmostEqual(common_volume(tray, bridge), bridge.volume, places=6)
 
     def test_recessed_insert_closes_the_peaked_plate_entrance(self):
         # Check the inner plate mouth separately from the sloping wallet rim.
@@ -122,7 +154,7 @@ class CarrierTests(unittest.TestCase):
         h, depth = load.CHANNEL_HALF_HEIGHT-.15, load.CHANNEL_DEPTH
         opening = load.depth_prism([(-h, 0), (h, 0), (h+depth/2, depth/2),
                                     (h, depth), (-h, depth)],
-                                   -clip.WIDTH/2+.15, -clip.WIDTH/2+.65)
+                                   -clip.WIDTH/2+.4, -clip.WIDTH/2+.7)
         widths = (wallet.WalletParameters().outer_width,
                   wallet.WalletParameters(side_wall=3).outer_width)
         for half, wall, side in product((w/2 for w in widths), (2.2, 2.4, 3.0), (-1, 1)):
@@ -142,10 +174,8 @@ class CarrierTests(unittest.TestCase):
                 for relief in (slit, cross):
                     self.assertAlmostEqual(common_volume(insert, relief),
                                            0 if i == 0 else relief.volume, places=6)
-                if half_width > 18.5:
-                    tail = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
-                                           -half_width+5, .8)*Box(.08, 1, 1.2), side)
-                    self.assertAlmostEqual(common_volume(insert, tail), tail.volume, places=6)
+            outside = load.handed(Pos(38, -clip.WIDTH/2-5, 1.6)*Box(40, 9.8, 3.2), side)
+            self.assertLess(common_volume(insert, outside), 1e-6)
 
     def test_buried_latch_can_flex_with_the_magnets_loaded(self):
         half = load.CARRIER_HEIGHT/2
@@ -227,14 +257,15 @@ class SideWalletTests(unittest.TestCase):
                     self.assertLess(common_volume(body, mount*Pos(0, 0, load.INSTALL_Z)*latched), 1e-6)
                     self.assertGreater(common_volume(body, mount*Pos(0, -side*.5, load.INSTALL_Z)*frame), .1)
 
-    def test_fixed_tails_are_recessed_and_card_chambers_remain_sealed(self):
+    def test_open_guides_leave_the_backing_and_card_chambers_sealed(self):
         for build in self.builds:
             p = build.parameters
             fixed = build.magnet_mounts[0]
             for (side, carrier), row in product(zip((-1, 1), build.installed_carriers[:2]), clip.MAGNET_ROWS):
-                tail_band = fixed*Pos(row, side*(p.outer_width/2-5), load.PLATE_THICKNESS/2)*Box(12, 6, load.PLATE_THICKNESS)
-                tail = carrier & tail_band
-                self.assertAlmostEqual(tail.bounding_box().max.Y, p.back_outer_y-load.TAIL_INSET, places=5)
+                guide = fixed*Pos(row, side*(p.outer_width/2-5), (load.BACKING+p.back_wall)/2)*Box(
+                    10, 6, p.back_wall-load.BACKING-.2)
+                self.assertLess(common_volume(build.case, guide), 1e-6)
+                self.assertLess(common_volume(carrier, guide), 1e-6)
                 backing = fixed*Pos(row, 0, 0)*Box(10, p.outer_width-1, load.BACKING,
                                                        align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common_volume(build.case, backing), backing.volume, places=5)

@@ -667,7 +667,7 @@ def attach_clip(wallet):
                      * Pos(0, 0, 2*thickness)*Rot(180, 0, 0)
                      * hinged.moving_body_location(thickness))
         moving_location = mount
-        cavities = (fixed_location*side_load.plate_cavities(latch=False) if side
+        cavities = (fixed_location*side_load.plate_cavities(recessed=True, back_wall=p.back_wall) if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         b = fixed.bounding_box()
         keep = Pos(b.min.X-1, rear, b.min.Z-1)*Box(
@@ -694,7 +694,7 @@ def attach_clip(wallet):
         fixed, moving = mount*parts.fixed, mount*parts.moving
         fixed_location = mount*mixed.plate_location(thickness=thickness)
         moving_location = mount*mixed.plate_location(True, thickness=thickness)
-        cavities = (fixed_location*side_load.plate_cavities(latch=False) if side
+        cavities = (fixed_location*side_load.plate_cavities(recessed=True, back_wall=p.back_wall) if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
         back, clearance, ramp = rear+.8, .35, .6
@@ -848,10 +848,12 @@ def export_design(p, clip_style, output):
                                  'magnet_retention': 'lower corner stops and two flexible upper catches' if wallet.carriers else None,
                                  'minimum_magnet_to_money_face_mm': round(side_load.FACE_SKIN+side_load.CARRIER_THICKNESS
                                                                         -side_load.CATCH_UNDERSIDE, 2) if wallet.carriers else None,
-                                 'carrier_tail_inset_mm': side_load.TAIL_INSET if wallet.carriers else None,
+                                 'carrier_reaches_wallet_edge': False if wallet.carriers else None,
+                                 'fixed_connector_base_mm': side_load.connector_base(p.back_wall, True) if wallet.carriers else None,
+                                 'wallet_guides': 'open symmetric curved scallops' if wallet.carriers else None,
                                  'access': 'both side edges; one linked two-row insert per side per plate' if wallet.carriers else None,
                                  'entrance_covers': 'solid overlapping caps in recessed seats' if wallet.carriers else None,
-                                 'end_cover_depth_mm': {'fixed': round(p.back_wall-side_load.BACKING, 2),
+                                 'end_cover_depth_mm': {'fixed': side_load.CHANNEL_DEPTH,
                                                         'closing': side_load.CHANNEL_DEPTH} if wallet.carriers else None,
                                  'upright_channel_roof_degrees': 45 if wallet.carriers else None,
                                  'flat_jaw_bridge_mm': 2*side_load.CHANNEL_HALF_HEIGHT if wallet.carriers and clip_style == 'hinged' else None,
