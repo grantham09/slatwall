@@ -723,14 +723,18 @@ def attach_clip(wallet):
         wallet.magnet_mounts = [fixed_location, moving_location]
         for plate, (location, half_width) in enumerate(zip(wallet.magnet_mounts,
                                                           (p.outer_width/2, hinged.WIDTH/2))):
-            carrier = side_load.make_carrier(half_width, p.back_wall)
-            for row in hinged.MAGNET_ROWS:
-                installed = location*Pos(row, 0, side_load.INSTALL_Z)*carrier
-                installed.label = f'PLA - {"Fixed" if plate == 0 else "Closing"} magnet carrier at {row:g} mm'
+            for side in (-1, 1):
+                carrier = side_load.make_plate_insert(half_width, p.back_wall, side=side, open_back=plate == 0)
+                installed = location*Pos(0, 0, side_load.INSTALL_Z)*carrier
+                installed.label = (f'PLA - {"Fixed" if plate == 0 else "Closing"} '
+                                   f'{"left" if side == -1 else "right"} four-magnet insert')
                 wallet.installed_carriers.append(installed)
-                wallet.inspection_magnets.extend(location*m for m in side_load.magnets(row))
+                for row in hinged.MAGNET_ROWS:
+                    wallet.inspection_magnets.extend(location*m for m in side_load.magnets(row, side))
                 i = len(wallet.carriers)
-                loose = Pos(p.outer_width/2+9.45+14*i, half_width+2, 0)*carrier
+                flat = Rot(0, 0, 90)*carrier
+                loose = Pos(p.outer_width/2+3+34*(i % 2)-flat.bounding_box().min.X,
+                            2+43*(i//2)-flat.bounding_box().min.Y, 0)*flat
                 loose.label, loose.color = installed.label, carrier.color
                 wallet.carriers.append(loose)
         return
@@ -832,6 +836,10 @@ def export_design(p, clip_style, output):
                                  'magnet_size_mm': [10, 5, 2],
                                  'carrier_count': len(wallet.carriers),
                                  'magnets_per_carrier': 4 if wallet.carriers else None,
+                                 'inserts_per_plate': 2 if wallet.carriers else None,
+                                 'inserts_per_side': 2 if wallet.carriers else None,
+                                 'center_spine_width_mm': side_load.CENTER_SPINE_WIDTH if wallet.carriers else None,
+                                 'magnet_centres_across_width_mm': list(side_load.MAGNET_Y) if wallet.carriers else None,
                                  'backing_mm': side_load.BACKING if wallet.carriers else None,
                                  'money_face_skin_mm': side_load.FACE_SKIN if wallet.carriers else None,
                                  'carrier_thickness_mm': side_load.CARRIER_THICKNESS if wallet.carriers else None,
@@ -841,9 +849,14 @@ def export_design(p, clip_style, output):
                                  'minimum_magnet_to_money_face_mm': round(side_load.FACE_SKIN+side_load.CARRIER_THICKNESS
                                                                         -side_load.CATCH_UNDERSIDE, 2) if wallet.carriers else None,
                                  'carrier_tail_inset_mm': side_load.TAIL_INSET if wallet.carriers else None,
-                                 'access': 'outside left wallet edge; closing plate opposite edge' if wallet.carriers else None,
+                                 'access': 'both side edges; one linked two-row insert per side per plate' if wallet.carriers else None,
+                                 'entrance_covers': 'solid overlapping caps in recessed seats' if wallet.carriers else None,
+                                 'end_cover_depth_mm': {'fixed': round(p.back_wall-side_load.BACKING, 2),
+                                                        'closing': side_load.CHANNEL_DEPTH} if wallet.carriers else None,
                                  'upright_channel_roof_degrees': 45 if wallet.carriers else None,
-                                 'flat_jaw_bridge_mm': 2*side_load.CHANNEL_HALF_HEIGHT if wallet.carriers and clip_style == 'hinged' else None},
+                                 'flat_jaw_bridge_mm': 2*side_load.CHANNEL_HALF_HEIGHT if wallet.carriers and clip_style == 'hinged' else None,
+                                 'flat_jaw_port_bridge_mm': 2*(side_load.CHANNEL_HALF_HEIGHT+side_load.MOUTH_OVERLAP
+                                                              +side_load.MOUTH_CLEARANCE) if wallet.carriers and clip_style == 'hinged' else None},
               'tracker_slot': {'enabled': p.tracker_slot,
                                'card_thickness_mm': p.tracker_thickness if p.tracker_slot else None,
                                'card_height_mm': p.tracker_card_height if p.tracker_slot else None,

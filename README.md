@@ -652,8 +652,11 @@ money clips without fixed Cascade dimensions:
 - `--clip mixed`: existing PLA/TPU 95A clip, with both jaws upright and a
   0.6 mm release gap. Buried TPU anchors and PLA bridges are preserved.
 
-Both clip options now use **four side-loading carriers**, each holding four
-10 × 5 × 2 mm magnets. The 0.4 mm money-facing skin is part of the plate;
+Both clip options use **four side-loading inserts total**, each holding four
+10 × 5 × 2 mm magnets in a two-by-two array. Each plate has a left and right
+insert, so two inserts load from each side of the complete clip. The two
+rows are linked only at their outside entrance caps.
+The 0.4 mm money-facing skin is part of the plate;
 there are no separate face caps. Their fixed plate edges blend into the case,
 with 0.8 mm backing behind the magnet chambers. Mounting locations derive
 from `rear_wall_inner_y`, which
@@ -661,13 +664,20 @@ equals `back_inner_y` when the tracker slot is off. With the tracker slot
 enabled, this plane moves behind the tracker pocket. Changing card count
 or tracker thickness moves the entire clip to the new back wall.
 
-The recessed plate loads from the **outside left edge of the wallet**.
-Open guide grooves connect that edge to the covered magnet channels. Each
-carrier's solid tail fills its groove and sits **0.1 mm below the wallet's
-back surface**. An integral **0.8 mm-thick, 8.5 mm-long latch arm** catches
-in the groove; depress the arm with a small flat tool to withdraw the carrier.
-The closing plate loads from its opposite side edge. Carriers print flat
-beside the wallet in PLA, including in the mixed-filament version.
+Both plates load from **both side edges**. Each row has two blind pockets,
+leaving a continuous **2.8 mm-wide centre spine** through the full plate
+thickness. The horizontal ribs between rows stay intact. The inner magnets
+move 0.6 mm outward to keep the insert walls printable; matching magnet
+positions are used on both plates.
+
+On the recessed plate, shaped solid tails fill the angled guides up to the
+wallet's back surface. **Overlapping solid end caps** seat in shallow rebates
+and close the side loading openings; 0.1 mm fit seams remain. Blind finger
+holds leave a solid wall behind the ports. Each four-magnet insert has one
+**0.8 mm-thick, 8.5 mm-long latch arm** at its lower row. Release it from the
+exposed wallet guide, or through the closing plate's small tool opening,
+then pull the insert out. Inserts print flat beside the wallet in PLA,
+including in the mixed-filament version.
 
 The carrier frame is **2.6 mm thick**. Each magnet seats on **0.2 mm corner
 stops**, then clicks beneath two opposed flexible catches with curved
@@ -679,29 +689,32 @@ Press magnets in from the carrier's upper face before sliding it into place.
 ![Magnet seating on the corner stops beneath flexible catches](docs/side_loading_snap_carrier.png)
 
 The carriers need **2.8 mm-deep channels**, making the side-loading plates
-**4.0 mm thick** instead of 3.4 mm. The recessed tails remain 1.4 mm thick
-with the default wallet wall. The catches add about 0.2 mm of plastic in
+**4.0 mm thick** instead of 3.4 mm. The recessed tail covers are 1.6 mm thick
+with the default wallet wall; the closed-plate end caps are 2.8 mm deep.
+The catches add about 0.2 mm of plastic in
 front of each magnet, giving a minimum 0.6 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
 the snap retention and holding strength with the fit sample and actual magnets.
 
 The upright channels have **45-degree roofs**, and the open grooves close
-with slopes. The hinged version's flat closing plate still needs roughly
-**12.4 mm bridging** beneath its thin face: enable bridging and keep supports
+with slopes. The hinged version's flat closing plate needs roughly
+**12.4 mm bridging** over the main channels and up to **13.8 mm at the port
+seats**: enable bridging and keep supports
 out of the magnet channels. Latch fit, magnet retention and bridge quality
 need a physical print trial. Both clip versions retain their print poses.
 The pin-joint envelopes follow the thicker plates while keeping their
 original clearances; the TPU flexure web remains 0.8 mm thick.
 
-Start with the small [side-loading fit test](models/side_loading_fit_test.3mf):
-one upright recessed-wall sample, one carrier and four magnets. To regenerate
+Start with the [side-loading fit test](models/side_loading_fit_test.3mf):
+one upright two-row wall sample and two opposed inserts, using eight magnets.
+It includes the centre spine, guides, latches and port covers. To regenerate
 it for a different wallet width or back-wall thickness:
 
 ```sh
 uv run side_loading_magnets.py --wallet-width 58.98 --back-wall 2.4
 ```
 
-![Upright wall sample and flat carrier](docs/side_loading_fit_test.png)
+![Two-row wall sample and its opposed inserts](docs/side_loading_fit_test.png)
 
 Match each magnet's polarity to its opposing mate, then press all four
 magnets past the small catches until they sit on the corner stops. They
@@ -715,7 +728,9 @@ and imported Cascade-wallet scripts retain their original cap design.
 
 ![Native wallet with mixed-filament clip](docs/parametric_wallet_mixed.png)
 
-![Recessed side-loading magnet channels and carriers](docs/side_loading_wallet.png)
+![Seated inserts cover the loading ports](docs/side_loading_closed.png)
+
+![Cutaway showing the centre spine and opposed inserts](docs/side_loading_wallet.png)
 
 ```sh
 uv sync

@@ -1,5 +1,5 @@
 """Magnet fit, outside-edge loading, positive latches and card isolation."""
-from itertools import combinations
+from itertools import combinations, product
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -15,13 +15,16 @@ import side_loading_magnets as load
 
 def common_volume(a, b):
     common = a & b
+    if isinstance(common, list):
+        return sum(abs(shape.volume) for shape in common)
     return abs(common.volume if common else 0)
 
 
 class CarrierTests(unittest.TestCase):
     def test_fit_sample_uses_the_same_loading_path_and_prints_on_the_bed(self):
-        body, loose = load.make_fit_test()
-        for shape in (body, loose):
+        body, *inserts = load.make_fit_test()
+        self.assertEqual(len(inserts), 2)
+        for shape in (body, *inserts):
             self.assertTrue(shape.is_valid)
             self.assertEqual(len(shape.solids()), 1)
             self.assertAlmostEqual(shape.bounding_box().min.Z, 0, places=5)
@@ -29,9 +32,10 @@ class CarrierTests(unittest.TestCase):
             mesh.add_shape(shape, linear_deflection=.01)
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
         rotation = Rot(0, 0, -90)*Rot(0, -90, 0)
-        frame = load.make_carrier(29.49, tooth=False)
-        for distance in (0, 10, 30, 60.98):
-            self.assertLess(common_volume(body, rotation*Pos(8, -distance, load.INSTALL_Z)*frame), 1e-6)
+        for side in (-1, 1):
+            frame = load.make_plate_insert(29.49, tooth=False, side=side, rows=(8, 30))
+            for distance in (0, .5, 10, 30, 60.98):
+                self.assertLess(common_volume(body, rotation*Pos(0, side*distance, load.INSTALL_Z)*frame), 1e-6)
 
     def test_cli_keeps_the_previous_caps_as_an_explicit_option(self):
         with patch.object(wallet, 'export_design', return_value=(None, {})) as export, redirect_stdout(StringIO()):
@@ -44,22 +48,24 @@ class CarrierTests(unittest.TestCase):
             wallet.WalletParameters(magnet_loading='invalid')
 
     def test_flat_frames_fit_real_magnets_and_mesh_as_one_solid(self):
-        for half in (clip.WIDTH/2, wallet.WalletParameters().outer_width/2):
-            carrier = Pos(0, 0, load.INSTALL_Z)*load.make_carrier(half)
-            with self.subTest(half_width=half):
+        for half, side in product((clip.WIDTH/2, wallet.WalletParameters().outer_width/2), (-1, 1)):
+            carrier = Pos(0, 0, load.INSTALL_Z)*load.make_carrier(half, side=side)
+            with self.subTest(half_width=half, side=side):
                 self.assertTrue(carrier.is_valid)
                 self.assertEqual(len(carrier.solids()), 1)
                 self.assertAlmostEqual(carrier.bounding_box().min.Z, load.INSTALL_Z, places=6)
-                for magnet in load.magnets(0):
+                for magnet in load.magnets(0, side):
                     self.assertLess(common_volume(carrier, magnet), 1e-6)
                     self.assertGreater(common_volume(carrier, Pos(0, 0, .2)*magnet), .005)
                     self.assertGreater(common_volume(carrier, Pos(0, 0, -.2)*magnet), .01)
-                self.assertAlmostEqual(carrier.bounding_box().size.Z, 2.6, places=6)
-                for y in load.MAGNET_Y:
+                frame_band = Pos(0, -side*load.LEFT_MAGNET_Y[0], load.INSTALL_Z+1.3)*Box(13, 8, 2.8)
+                self.assertAlmostEqual((carrier & frame_band).bounding_box().size.Z, 2.6, places=5)
+                for left_y in load.LEFT_MAGNET_Y:
+                    y = -side*left_y
                     for sign in (-1, 1):
                         # Actual material overlaps the magnet edge at the
                         # centre of its 0.2 mm retaining layer.
-                        ledge = Pos(sign*1.8, y+sign*2.46, load.INSTALL_Z+2.5)*Box(.02, .02, .02)
+                        ledge = Pos(-side*sign*1.8, y+sign*2.46, load.INSTALL_Z+2.5)*Box(.02, .02, .02)
                         self.assertAlmostEqual(common_volume(carrier, ledge), ledge.volume, places=7)
                 mesh = Mesher()
                 mesh.add_shape(carrier, linear_deflection=.01)
@@ -68,11 +74,31 @@ class CarrierTests(unittest.TestCase):
     def test_channels_keep_the_continuous_backing_and_thin_front_skin(self):
         plate = Pos(27, 0, load.PLATE_THICKNESS/2)*Box(20, clip.WIDTH, load.PLATE_THICKNESS)
         plate -= load.plate_cavities()
-        for x, y in clip.MAGNET_CENTRES[:4]:
+        for y in load.MAGNET_Y:
+            x = 27
             for start, thickness in ((0, load.BACKING), (load.PLATE_THICKNESS-load.FACE_SKIN, load.FACE_SKIN)):
                 skin = Pos(x, y, start)*Box(9.8, 4.8, thickness,
                                            align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common_volume(plate, skin), skin.volume, places=6)
+        spine = Pos(27, 0, .01)*Box(18, load.CENTER_SPINE_WIDTH-.02, load.PLATE_THICKNESS-.02,
+                                    align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertAlmostEqual(common_volume(plate, spine), spine.volume, places=5)
+
+    def test_solid_caps_cover_the_entire_loading_aperture(self):
+        for half_width, open_back in ((18.5, False), (29.49, True)):
+            height = 2.4-load.BACKING if open_back else load.CHANNEL_DEPTH
+            h = load.CHANNEL_HALF_HEIGHT
+            profile = ([(-h, 0), (h, 0), (h+height, height), (-h, height)] if open_back else
+                       [(-h, 0), (h, 0), (h+height/2, height/2), (h, height), (-h, height)])
+            for side in (-1, 1):
+                insert = load.make_carrier(half_width, side=side, open_back=open_back)
+                # Beyond the blind finger recess and before the latch's
+                # relief, the end cap closes the whole aperture silhouette.
+                opening = load.handed(load.depth_prism(profile, -half_width+.4, -half_width+.5), side)
+                self.assertAlmostEqual(common_volume(insert, opening), opening.volume, places=5)
+                if open_back:
+                    cover = Pos(7, side*(half_width-5), height-.1)*Box(.3, .4, .1)
+                    self.assertAlmostEqual(common_volume(insert, cover), cover.volume, places=6)
 
 
 class ThickerClipTests(unittest.TestCase):
@@ -120,32 +146,42 @@ class SideWalletTests(unittest.TestCase):
         for build in self.builds:
             p = build.parameters
             moving_body = build.extras[1 if build.clip_style == 'hinged' else 0]
-            for plate, (mount, half, body) in enumerate(zip(build.magnet_mounts,
-                                                          (p.outer_width/2, clip.WIDTH/2),
-                                                          (build.case, moving_body))):
-                frame = load.make_carrier(half, p.back_wall, tooth=False)
-                latched = load.make_carrier(half, p.back_wall)
-                for row in clip.MAGNET_ROWS:
-                    with self.subTest(cards=p.card_count, plate=plate, row=row):
-                        for distance in (0, 2, 6, 12, 22, 35, 2*half+2):
-                            position = mount*Pos(row, -distance, load.INSTALL_Z)
-                            self.assertLess(common_volume(body, position*frame), 1e-6)
-                            for magnet in load.magnets(row):
-                                self.assertLess(common_volume(body, mount*Pos(0, -distance, 0)*magnet), 1e-6)
-                        self.assertGreater(common_volume(body, mount*Pos(row, -1, load.INSTALL_Z)*latched), .01)
-                        self.assertLess(common_volume(body, mount*Pos(row, 0, load.INSTALL_Z)*latched), 1e-6)
+            for plate, side in product(range(2), (-1, 1)):
+                mount = build.magnet_mounts[plate]
+                half = (p.outer_width/2, clip.WIDTH/2)[plate]
+                body = (build.case, moving_body)[plate]
+                frame = load.make_plate_insert(half, p.back_wall, tooth=False, side=side, open_back=plate == 0)
+                latched = load.make_plate_insert(half, p.back_wall, side=side, open_back=plate == 0)
+                with self.subTest(cards=p.card_count, plate=plate, side=side):
+                    for distance in (0, .5, 2, 12, 2*half+2):
+                        position = mount*Pos(0, side*distance, load.INSTALL_Z)
+                        self.assertLess(common_volume(body, position*frame), 1e-6)
+                        for row in clip.MAGNET_ROWS:
+                            for magnet in load.magnets(row, side):
+                                self.assertLess(common_volume(body, mount*Pos(0, side*distance, 0)*magnet), 1e-6)
+                    self.assertGreater(common_volume(body, mount*Pos(0, side, load.INSTALL_Z)*latched), .01)
+                    self.assertLess(common_volume(body, mount*Pos(0, 0, load.INSTALL_Z)*latched), 1e-6)
+                    self.assertGreater(common_volume(body, mount*Pos(0, -side*.5, load.INSTALL_Z)*frame), .1)
 
     def test_fixed_tails_are_recessed_and_card_chambers_remain_sealed(self):
         for build in self.builds:
             p = build.parameters
             fixed = build.magnet_mounts[0]
-            for row, carrier in zip(clip.MAGNET_ROWS, build.installed_carriers[:2]):
-                tail_band = fixed*Pos(row, -p.outer_width/2+5, load.PLATE_THICKNESS/2)*Box(12, 6, load.PLATE_THICKNESS)
+            for (side, carrier), row in product(zip((-1, 1), build.installed_carriers[:2]), clip.MAGNET_ROWS):
+                tail_band = fixed*Pos(row, side*(p.outer_width/2-5), load.PLATE_THICKNESS/2)*Box(12, 6, load.PLATE_THICKNESS)
                 tail = carrier & tail_band
                 self.assertAlmostEqual(tail.bounding_box().max.Y, p.back_outer_y-load.TAIL_INSET, places=5)
                 backing = fixed*Pos(row, 0, 0)*Box(10, p.outer_width-1, load.BACKING,
                                                        align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common_volume(build.case, backing), backing.volume, places=5)
+            moving = build.extras[1 if build.clip_style == 'hinged' else 0]
+            for mount, body in zip(build.magnet_mounts, (build.case, moving)):
+                spine = mount*Pos(38, 0, .01)*Box(34, load.CENTER_SPINE_WIDTH-.02, load.PLATE_THICKNESS-.02,
+                                                  align=(Align.CENTER, Align.CENTER, Align.MIN))
+                self.assertAlmostEqual(common_volume(body, spine), spine.volume, places=5)
+                rib = mount*Pos(38, 0, .01)*Box(6, clip.WIDTH-4, load.PLATE_THICKNESS-.02,
+                                                align=(Align.CENTER, Align.CENTER, Align.MIN))
+                self.assertAlmostEqual(common_volume(body, rib), rib.volume, places=5)
             cards = wallet.make_cards(p)
             if p.tracker_slot:
                 cards.append(wallet.make_tracker_card(p))
