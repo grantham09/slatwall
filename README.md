@@ -676,11 +676,16 @@ and close the side loading openings; 0.1 mm fit seams remain. Blind finger
 holds leave a solid wall behind the ports. A second **0.8 mm-long peaked
 plug** on each recessed insert fills the full roof profile where the wallet
 guide enters the thicker money-clip plate, with 0.1 mm side clearance.
-Each four-magnet insert has one
-**0.8 mm-thick, 8.5 mm-long latch arm** at its lower row. Release it from the
-exposed wallet guide, or through the closing plate's small tool opening,
+Each four-magnet insert has one **0.8 mm-thick, 8.5 mm-long latch arm**.
+Both recessed and closing inserts latch **inside the money-clip plate**.
+The plate skin conceals the flex reliefs, and the exposed wallet tails are
+solid. The other row has no latch reliefs. Open the clip and release each
+latch through its **1 × 1 mm tool opening** on the money-facing surface,
 then pull the insert out. Inserts print flat beside the wallet in PLA,
 including in the mixed-filament version.
+
+The row frames are **12.4 mm tall**, giving the internal latch enough room
+to flex 0.25 mm with at least 0.15 mm clearance from a loaded magnet.
 
 The carrier frame is **2.6 mm thick**. Each magnet seats on **0.2 mm corner
 stops**, then clicks beneath two opposed flexible catches with curved
@@ -701,7 +706,7 @@ the snap retention and holding strength with the fit sample and actual magnets.
 
 The upright channels have **45-degree roofs**, and the open grooves close
 with slopes. The hinged version's flat closing plate needs roughly
-**12.4 mm bridging** over the main channels and up to **13.8 mm at the port
+**12.8 mm bridging** over the main channels and up to **14.2 mm at the port
 seats**: enable bridging and keep supports
 out of the magnet channels. Latch fit, magnet retention and bridge quality
 need a physical print trial. Both clip versions retain their print poses.
@@ -733,7 +738,7 @@ and imported Cascade-wallet scripts retain their original cap design.
 
 ![Seated inserts cover the loading ports](docs/side_loading_closed.png)
 
-![Peaked plugs fill the recessed plate entrance](docs/side_loading_peaked_entry.png)
+![Solid wallet tails, peaked entry plugs and one internal latch](docs/side_loading_peaked_entry.png)
 
 ![Cutaway showing the centre spine and opposed inserts](docs/side_loading_wallet.png)
 

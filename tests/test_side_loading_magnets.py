@@ -115,6 +115,39 @@ class CarrierTests(unittest.TestCase):
                 covered = load.handed(opening, side)
                 self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
 
+    def test_only_the_latched_row_has_spring_reliefs(self):
+        for half_width, side in product((18.5, 29.49), (-1, 1)):
+            insert = load.make_plate_insert(half_width, side=side, open_back=half_width > 18.5)
+            for i, row in enumerate(clip.MAGNET_ROWS):
+                slit = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
+                                       load.LATCH_START+1.2, 1.3)*Box(.08, .2, 2.4), side)
+                cross = load.handed(Pos(row-load.CARRIER_HEIGHT/2+.4,
+                                        load.LATCH_START+.8, 1.3)*Box(.1, .1, 2.4), side)
+                for relief in (slit, cross):
+                    self.assertAlmostEqual(common_volume(insert, relief),
+                                           0 if i == 0 else relief.volume, places=6)
+                if half_width > 18.5:
+                    tail = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
+                                           -half_width+5, .8)*Box(.08, 1, 1.2), side)
+                    self.assertAlmostEqual(common_volume(insert, tail), tail.volume, places=6)
+
+    def test_buried_latch_can_flex_with_the_magnets_loaded(self):
+        half = load.CARRIER_HEIGHT/2
+        region = Pos(-half-load.LATCH_REACH-.1, load.LATCH_START+.6, -.1)*Box(
+            load.LATCH_BEAM+load.LATCH_REACH+.1, load.LATCH_LENGTH+.4,
+            load.CARRIER_THICKNESS+.2, align=(Align.MIN, Align.MIN, Align.MIN))
+        flex = load.LATCH_REACH-(load.CHANNEL_HALF_HEIGHT-half)
+        for width, side in product((18.5, 29.49), (-1, 1)):
+            carrier = load.make_carrier(width, side=side, open_back=width > 18.5)
+            arm = carrier & load.handed(region, side)
+            released = Pos(flex, 0, load.INSTALL_Z)*arm
+            port = load.release_opening(0, side)
+            self.assertGreater(common_volume(port, Pos(0, 0, load.INSTALL_Z)*arm), .01)
+            for magnet in load.magnets(0, side):
+                self.assertLess(common_volume(released, magnet), 1e-6)
+                self.assertGreaterEqual(released.distance_to(magnet), .14)
+                self.assertLess(common_volume(port, magnet), 1e-6)
+
 
 class ThickerClipTests(unittest.TestCase):
     def test_four_mm_hinged_jaws_keep_both_joints_clear(self):
@@ -189,6 +222,10 @@ class SideWalletTests(unittest.TestCase):
                 backing = fixed*Pos(row, 0, 0)*Box(10, p.outer_width-1, load.BACKING,
                                                        align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common_volume(build.case, backing), backing.volume, places=5)
+                for y in (load.LATCH_START+.8, load.LATCH_START+8):
+                    skin = fixed*load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
+                                                 y, load.PLATE_THICKNESS-.2)*Box(.08, .2, .2), side)
+                    self.assertAlmostEqual(common_volume(build.case, skin), skin.volume, places=6)
             moving = build.extras[1 if build.clip_style == 'hinged' else 0]
             for mount, body in zip(build.magnet_mounts, (build.case, moving)):
                 spine = mount*Pos(38, 0, .01)*Box(34, load.CENTER_SPINE_WIDTH-.02, load.PLATE_THICKNESS-.02,

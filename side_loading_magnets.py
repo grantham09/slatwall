@@ -17,7 +17,8 @@ FACE_SKIN = .4
 CARRIER_THICKNESS = clip.MAGNET_THICKNESS+.6
 CHANNEL_DEPTH = round(CARRIER_THICKNESS+.2, 2)
 PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
-CARRIER_HEIGHT = clip.MAGNET_LENGTH+2.0
+# Leave room for a 0.8 mm spring rail to flex clear of a loaded magnet.
+CARRIER_HEIGHT = clip.MAGNET_LENGTH+2.4
 CHANNEL_HALF_HEIGHT = CARRIER_HEIGHT/2+.2
 INSTALL_Z = BACKING
 MAGNET_SEAT_Z = .3
@@ -40,6 +41,7 @@ MOUTH_OVERLAP = .6
 MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
 PLATE_ENTRY_SIDE_CLEARANCE = .1
+LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
 MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
 LEFT_MAGNET_Y = tuple(y for y in MAGNET_Y if y < 0)
 
@@ -67,11 +69,10 @@ def row_channel(row, side=-1):
     return handed(cut, side)
 
 
-def latch_pocket(row, half_width, *, open_back=False, back_wall=2.4, side=-1):
-    """Recess for the carrier's downward tooth, with a positive withdrawal stop."""
-    top = max(back_wall+.2, BACKING+CHANNEL_DEPTH) if open_back else BACKING+CHANNEL_DEPTH
-    cut = Pos(row-CARRIER_HEIGHT/2-LATCH_REACH-.2, -half_width+1.8, BACKING)*Box(
-        .8, 2.0, top-BACKING, align=(Align.MIN, Align.MIN, Align.MIN))
+def latch_pocket(row, side=-1):
+    """The tooth catches inside the money-clip plate, behind its face skin."""
+    cut = Pos(row-CARRIER_HEIGHT/2-LATCH_REACH-.2, LATCH_START+1.8, BACKING)*Box(
+        .8, 2.0, CHANNEL_DEPTH, align=(Align.MIN, Align.MIN, Align.MIN))
     return handed(cut, side)
 
 
@@ -92,10 +93,10 @@ def mouth_seat(row, half_width, *, open_back=False, back_wall=2.4, side=-1):
     return handed(cut, side)
 
 
-def release_opening(row, half_width, side=-1):
+def release_opening(row, side=-1):
     """Small tool access above the latch; it lies outside the magnet windows."""
-    cut = Pos(row-6.1, -half_width+1.0, BACKING+CHANNEL_DEPTH-.3)*Box(
-        1.2, 1.0, FACE_SKIN+.6, align=(Align.MIN, Align.MIN, Align.MIN))
+    cut = Pos(row-CARRIER_HEIGHT/2+.1, LATCH_START+2.1, BACKING+CHANNEL_DEPTH-.3)*Box(
+        1.0, 1.0, FACE_SKIN+.6, align=(Align.MIN, Align.MIN, Align.MIN))
     return handed(cut, side)
 
 
@@ -107,8 +108,7 @@ def plate_cavities(*, latch=True, rows=clip.MAGNET_ROWS):
             if latch:
                 cuts.append(mouth_seat(row, clip.WIDTH/2, side=side))
                 if i == 0:
-                    cuts.extend((latch_pocket(row, clip.WIDTH/2, side=side),
-                                 release_opening(row, clip.WIDTH/2, side)))
+                    cuts.extend((latch_pocket(row, side), release_opening(row, side)))
     if latch and len(rows) > 1:
         cuts.extend(connector_seat(clip.WIDTH/2, 2.4, False, rows, side) for side in (-1, 1))
     return Compound(cuts)
@@ -129,7 +129,7 @@ def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
             cuts.extend((handed(guide, side),
                          mouth_seat(row, half_width, open_back=True, back_wall=back_wall, side=side)))
             if i == 0:
-                cuts.append(latch_pocket(row, half_width, open_back=True, back_wall=back_wall, side=side))
+                cuts.extend((latch_pocket(row, side), release_opening(row, side)))
     if len(rows) > 1:
         cuts.extend(connector_seat(half_width, back_wall, True, rows, side) for side in (-1, 1))
     return Compound(cuts)
@@ -212,21 +212,17 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
                 frame = frame.fuse(Pos(x, y+sign*(edge-.05), 0)*Box(
                     1.2, .8, STOP_THICKNESS,
                     align=(Align.CENTER, Align.CENTER, Align.MIN)))
-    # The slit and transverse relief free an 8.5 mm arm; its inboard end
-    # stays joined to the frame. The tooth flexes 0.25 mm past the entry.
-    frame -= Pos(beam_inner, -half_width+.6, -.1)*Box(
-        .4, LATCH_LENGTH+.4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
-    frame -= Pos(-half-.8, -half_width+.6, -.1)*Box(
-        LATCH_BEAM+1.2, .4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
     if tooth:
-        bead = extrude(Polygon((-half+.2, -half_width+2), (-half-LATCH_REACH, -half_width+2),
-                               (-half-LATCH_REACH, -half_width+2.15), (-half, -half_width+3.6),
-                               (-half+.2, -half_width+3.6), align=None),
+        # Only the latched row gets a spring relief. Both plate types keep
+        # the complete arm and tooth inside the covered money-clip channel.
+        frame -= Pos(beam_inner, LATCH_START+.6, -.1)*Box(
+            .4, LATCH_LENGTH+.4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
+        frame -= Pos(-half-.8, LATCH_START+.6, -.1)*Box(
+            LATCH_BEAM+1.2, .4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
+        bead = extrude(Polygon((-half+.2, LATCH_START+2), (-half-LATCH_REACH, LATCH_START+2),
+                               (-half-LATCH_REACH, LATCH_START+2.15), (-half, LATCH_START+3.6),
+                               (-half+.2, LATCH_START+3.6), align=None),
                        amount=CARRIER_THICKNESS, dir=(0, 0, 1))
-        if open_back:
-            bead -= Pos(-half-1, start-.1, tail_height)*Box(
-                CARRIER_HEIGHT+2, TAIL_END-start+.1, CARRIER_THICKNESS+.3,
-                align=(Align.MIN, Align.MIN, Align.MIN))
         frame = frame.fuse(bead)
     # A blind finger hold leaves a solid wall behind the whole loading port.
     frame -= Pos(-1.5, start-.1, .4)*Box(
