@@ -169,7 +169,7 @@ TWO_KNUCKLES = [
 ]
 
 
-def upright_root_mask():
+def upright_root_mask(thickness=PLATE_THICKNESS):
     """Keep only body material supported by the two hinge webs or a slope.
 
     The centre gap gets a shallow inverted V, and the two outside corners
@@ -183,16 +183,16 @@ def upright_root_mask():
         distance = min(max(low-y, 0, y-high) for low, high in TWO_KNUCKLES)
         points.append((BODY_START_X + UPRIGHT_ROOT_RISE*distance, y))
     points += [(TIP_X+1, WIDTH/2), (TIP_X+1, -WIDTH/2)]
-    return extrude(Polygon(*points, align=None), amount=PLATE_THICKNESS, dir=(0, 0, 1))
+    return extrude(Polygon(*points, align=None), amount=thickness, dir=(0, 0, 1))
 
 
-def moving_body_location():
+def moving_body_location(thickness=PLATE_THICKNESS):
     """Body placement about its inner tip; zero cant keeps clamping faces parallel."""
-    return (Pos(TIP_X, 0, PLATE_THICKNESS) * Rot(0, -JAW_ANGLE, 0)
-            * Pos(-TIP_X, 0, -PLATE_THICKNESS))
+    return (Pos(TIP_X, 0, thickness) * Rot(0, -JAW_ANGLE, 0)
+            * Pos(-TIP_X, 0, -thickness))
 
 
-def round_hinge_transitions(jaw, captive_axle):
+def round_hinge_transitions(jaw, captive_axle, thickness=PLATE_THICKNESS):
     """Blend side-profile corners without rounding knuckle ends or the bore.
 
     Only edges parallel to the axle are changed. Flat centres of the bed
@@ -207,10 +207,10 @@ def round_hinge_transitions(jaw, captive_axle):
         jaw = fillet(edges, radius)
 
     if captive_axle:
-        blend(lambda p: abs(p.X - KNUCKLE_RADIUS) < 1e-5
-              and abs(p.Z - PIVOT_Z) < 1e-5, HINGE_BLEND_RADIUS)
-        blend(lambda p: abs(p.X + PRIMARY_LAND_HALF_WIDTH) < 1e-5
-              and p.Z < PRIMARY_LAND_HEIGHT+.01, BED_LAND_RADIUS)
+        blend(lambda p: abs(p.X-thickness) < 1e-5
+              and abs(p.Z-thickness) < 1e-5, HINGE_BLEND_RADIUS)
+        blend(lambda p: abs(p.X+thickness*sqrt(5)/3) < 1e-5
+              and p.Z < thickness/3+.01, BED_LAND_RADIUS)
     # The moving underside is already a smooth Bezier down to its flat base.
     return jaw
 
@@ -226,12 +226,14 @@ def round_barrel_ends(piece, barrel_radius, end_radius):
     return fillet(edges, end_radius)
 
 
-def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True):
+def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True, thickness=PLATE_THICKNESS):
     """Build one jaw in its modelling orientation with reinforced hinge webs."""
+    if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
+        raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
     length = TIP_X - BODY_START_X
     jaw = Pos((BODY_START_X + TIP_X)/2, 0, 0) * extrude(
         RectangleRounded(length, WIDTH, CORNER_RADIUS),
-        amount=PLATE_THICKNESS,
+        amount=thickness,
     )
     # Round the outside rims before cutting pockets or adding hinge parts.
     # This keeps the cap seats, joint clearances and support slopes exact.
@@ -240,11 +242,11 @@ def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True):
     jaw = fillet(perimeter, PLATE_EDGE_RADIUS)
 
     if not captive_axle:
-        jaw = jaw & upright_root_mask()
+        jaw = jaw & upright_root_mask(thickness)
     if magnet_pockets:
         jaw = cut_magnet_pockets(jaw, money_side=True)
     if not captive_axle:
-        jaw = moving_body_location() * jaw
+        jaw = moving_body_location(thickness) * jaw
 
     for low, high in knuckles:
         middle = (low + high) / 2
@@ -252,15 +254,15 @@ def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True):
 
         # The barrel surrounds either the integral axle or its clearance bore.
         barrel = (
-            Pos(PIVOT_X, middle, PIVOT_Z) * Rot(90, 0, 0)
-            * Cylinder(KNUCKLE_RADIUS, segment_width,
+            Pos(PIVOT_X, middle, thickness) * Rot(90, 0, 0)
+            * Cylinder(thickness, segment_width,
                        align=(Align.CENTER, Align.CENTER, Align.CENTER))
         )
 
         # A deep, broad web joins the barrel to the plate; it is not a spring.
         # 2.0 .. 8.0 mm in X; spans the jaw thickness and overlaps the barrel.
         reinforcement = Pos(5.0, middle, 0) * Box(
-            6.0, segment_width, PLATE_THICKNESS,
+            6.0, segment_width, thickness,
             align=(Align.CENTER, Align.CENTER, Align.MIN),
         )
 
@@ -269,29 +271,29 @@ def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True):
             # raised inner ledge that would touch the straight jaw early.
             a = radians(JAW_ANGLE)
             def inner_z(x):
-                return PLATE_THICKNESS + tan(a) * (x - TIP_X)
-            vertical_thickness = PLATE_THICKNESS / cos(a)
+                return thickness + tan(a) * (x - TIP_X)
+            vertical_thickness = thickness / cos(a)
             outer_end = inner_z(BODY_START_X) - vertical_thickness
-            run = (BODY_START_X + PLATE_THICKNESS) / 3
+            run = (BODY_START_X + thickness) / 3
             with BuildSketch(Plane.XZ) as web:
                 with BuildLine():
-                    Bezier((-PLATE_THICKNESS, 1.5),
-                           (-PLATE_THICKNESS + run, -1.1),
+                    Bezier((-thickness, 1.5),
+                           (-thickness + run, -1.1),
                            (BODY_START_X - run, outer_end - tan(a)*run),
                            (BODY_START_X, outer_end))
                     Polyline((BODY_START_X, outer_end),
                              (8, inner_z(8) - vertical_thickness),
                              (8, inner_z(8)), (1, inner_z(1)),
-                             (1, PIVOT_Z + 1.3),
-                             (-PLATE_THICKNESS, PIVOT_Z + 1.3),
-                             (-PLATE_THICKNESS, 1.5))
+                             (1, thickness + 1.3),
+                             (-thickness, thickness + 1.3),
+                             (-thickness, 1.5))
                 make_face()
             reinforcement = Pos(0, low, 0) * extrude(
                 web.sketch, amount=segment_width, dir=(0, 1, 0))
 
         # A flat land on the back of the jaw.
         foot = Pos(0.0, middle, 0) * Box(
-            2*PRIMARY_LAND_HALF_WIDTH, segment_width, PRIMARY_LAND_HEIGHT,
+            2*thickness*sqrt(5)/3, segment_width, thickness/3,
             align=(Align.CENTER, Align.CENTER, Align.MIN),
         )
         if captive_axle:
@@ -302,57 +304,58 @@ def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True):
             jaw = jaw.fuse(barrel, reinforcement)
 
     pin_hole = (
-        Pos(PIVOT_X, 0, PIVOT_Z) * Rot(90, 0, 0)
+        Pos(PIVOT_X, 0, thickness) * Rot(90, 0, 0)
         * Cylinder(PIN_HOLE_D/2, WIDTH + 2,
                    align=(Align.CENTER, Align.CENTER, Align.CENTER))
     )
     if captive_axle:
-        axle = (Pos(PIVOT_X, 0, PIVOT_Z) * Rot(90, 0, 0)
+        axle = (Pos(PIVOT_X, 0, thickness) * Rot(90, 0, 0)
                 * Cylinder(AXLE_D/2, WIDTH,
                            align=(Align.CENTER, Align.CENTER, Align.CENTER)))
         jaw = jaw + axle
     else:
         jaw = jaw - pin_hole
 
-    jaw = round_hinge_transitions(jaw, captive_axle)
-    return round_barrel_ends(jaw, KNUCKLE_RADIUS, HINGE_END_RADIUS)
+    jaw = round_hinge_transitions(jaw, captive_axle, thickness)
+    return round_barrel_ends(jaw, thickness, HINGE_END_RADIUS)
 
 
-def split_bottom_jaw(jaw):
+def split_bottom_jaw(jaw, thickness=PLATE_THICKNESS):
     """Two rigid flat pieces joined by a captive hinge ahead of the magnets."""
     def portion(low, high):
         return jaw & (Pos((low+high)/2, 0, 4) * Box(high-low, WIDTH+4, 20))
-    root = portion(-10, SECOND_PIVOT_X - SECOND_SHOULDER)
-    closing = portion(SECOND_PIVOT_X + SECOND_SHOULDER, TIP_X + 1)
+    radius, shoulder = thickness/2, thickness/2+.4
+    root = portion(-10, SECOND_PIVOT_X - shoulder)
+    closing = portion(SECOND_PIVOT_X + shoulder, TIP_X + 1)
     for intervals, is_root in ((THREE_KNUCKLES, True), (TWO_KNUCKLES, False)):
         piece = root if is_root else closing
         for low, high in intervals:
             middle, width = (low+high)/2, high-low
-            barrel = Pos(SECOND_PIVOT_X, middle, SECOND_PIVOT_Z) * Rot(90, 0, 0) * Cylinder(
-                SECOND_RADIUS, width, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-            end = (SECOND_PIVOT_X - SECOND_SHOULDER - .3 if is_root
-                   else SECOND_PIVOT_X + SECOND_SHOULDER + .3)
+            barrel = Pos(SECOND_PIVOT_X, middle, radius) * Rot(90, 0, 0) * Cylinder(
+                radius, width, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+            end = (SECOND_PIVOT_X - shoulder - .3 if is_root
+                   else SECOND_PIVOT_X + shoulder + .3)
             web = Pos((end+SECOND_PIVOT_X)/2, middle, 0) * Box(
-                abs(end-SECOND_PIVOT_X), width, PLATE_THICKNESS,
+                abs(end-SECOND_PIVOT_X), width, thickness,
                 align=(Align.CENTER, Align.CENTER, Align.MIN))
             land = Pos(SECOND_PIVOT_X, middle, 0) * Box(
-                2*SECOND_LAND_HALF_WIDTH, width, SECOND_LAND_HEIGHT,
+                2*radius*sqrt(5)/3, width, radius/3,
                 align=(Align.CENTER, Align.CENTER, Align.MIN))
             piece = piece.fuse(barrel, web, land)
-        pin = Pos(SECOND_PIVOT_X, 0, SECOND_PIVOT_Z) * Rot(90, 0, 0) * Cylinder(
+        pin = Pos(SECOND_PIVOT_X, 0, radius) * Rot(90, 0, 0) * Cylinder(
             (SECOND_AXLE_D if is_root else SECOND_BORE_D)/2,
             WIDTH if is_root else WIDTH+2,
             align=(Align.CENTER, Align.CENTER, Align.CENTER))
         if is_root:
-            root = round_barrel_ends(piece.fuse(pin), SECOND_RADIUS, SECOND_END_RADIUS)
+            root = round_barrel_ends(piece.fuse(pin), radius, SECOND_END_RADIUS)
         else:
-            closing = round_barrel_ends(piece-pin, SECOND_RADIUS, SECOND_END_RADIUS)
+            closing = round_barrel_ends(piece-pin, radius, SECOND_END_RADIUS)
     return root, closing
 
 
-def finger_recess_cutters():
+def finger_recess_cutters(thickness=PLATE_THICKNESS):
     """Smooth bowls centred on the closing plate's three unhinged edges."""
-    middle = (SECOND_PIVOT_X + SECOND_SHOULDER + TIP_X)/2
+    middle = (SECOND_PIVOT_X + thickness/2+.4 + TIP_X)/2
     def bowl(rx, ry):
         return Sphere(1).transform_geometry(Matrix([
             [rx, 0, 0, 0], [0, ry, 0, 0],
@@ -360,39 +363,43 @@ def finger_recess_cutters():
         ]))
     side = bowl(FINGER_RECESS_WIDTH/2, FINGER_RECESS_REACH)
     end = bowl(FINGER_RECESS_REACH, FINGER_RECESS_WIDTH/2)
-    return [Pos(middle, sign*WIDTH/2, PLATE_THICKNESS)*side for sign in (-1, 1)] + [
-        Pos(TIP_X, 0, PLATE_THICKNESS)*end]
+    return [Pos(middle, sign*WIDTH/2, thickness)*side for sign in (-1, 1)] + [
+        Pos(TIP_X, 0, thickness)*end]
 
 
-def add_finger_recesses(closing):
-    for cutter in finger_recess_cutters():
+def add_finger_recesses(closing, thickness=PLATE_THICKNESS):
+    for cutter in finger_recess_cutters(thickness):
         closing = closing - cutter
     return closing
 
 
-def main_hinge_location(angle):
-    return Pos(0, 0, PIVOT_Z) * Rot(0, angle, 0) * Pos(0, 0, -PIVOT_Z)
+def main_hinge_location(angle, thickness=PLATE_THICKNESS):
+    return Pos(0, 0, thickness) * Rot(0, angle, 0) * Pos(0, 0, -thickness)
 
 
-def bottom_hinge_location(angle):
-    return (Pos(SECOND_PIVOT_X, 0, SECOND_PIVOT_Z) * Rot(0, angle, 0)
-            * Pos(-SECOND_PIVOT_X, 0, -SECOND_PIVOT_Z))
+def bottom_hinge_location(angle, thickness=PLATE_THICKNESS):
+    return (Pos(SECOND_PIVOT_X, 0, thickness/2) * Rot(0, angle, 0)
+            * Pos(-SECOND_PIVOT_X, 0, -thickness/2))
 
 
-def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True):
+def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True, thickness=PLATE_THICKNESS):
     """Return root link, closing plate, wallet jaw; both joint angles in degrees.
 
     Print with the wallet upright at 90 degrees and the closing plate flat.
     The second joint lets the closing plate align with the wallet jaw as
-    the short root link swings around different money thicknesses.
+    the short root link swings around different money thicknesses. Custom
+    thickness adjusts the round barrels and lands together; use matching
+    side-loading cavities instead of the standard cap pockets.
     """
+    if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
+        raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
     root, closing = split_bottom_jaw(make_jaw(THREE_KNUCKLES, captive_axle=True,
-                                            magnet_pockets=magnet_pockets))
-    closing = add_finger_recesses(closing)
-    closing = bottom_hinge_location(bottom_angle) * closing
-    wallet = make_jaw(TWO_KNUCKLES, magnet_pockets=magnet_pockets)
-    wallet = Pos(0, 0, 2*PIVOT_Z) * Rot(180, 0, 0) * wallet
-    wallet = main_hinge_location(-open_angle) * wallet
+                                            magnet_pockets=magnet_pockets, thickness=thickness), thickness)
+    closing = add_finger_recesses(closing, thickness)
+    closing = bottom_hinge_location(bottom_angle, thickness) * closing
+    wallet = make_jaw(TWO_KNUCKLES, magnet_pockets=magnet_pockets, thickness=thickness)
+    wallet = Pos(0, 0, 2*thickness) * Rot(180, 0, 0) * wallet
+    wallet = main_hinge_location(-open_angle, thickness) * wallet
     return root, closing, wallet
 
 

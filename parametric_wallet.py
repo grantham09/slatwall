@@ -651,20 +651,21 @@ def attach_clip(wallet):
     p, case = wallet.parameters, wallet.case
     rear = p.rear_wall_inner_y
     side = p.magnet_loading == 'side'
+    thickness = side_load.PLATE_THICKNESS if side else hinged.PLATE_THICKNESS
     if side and not 2.2 <= p.back_wall <= 3.0:
         raise ValueError('Side loading needs a wallet back wall between 2.2 and 3.0 mm')
-    face_y = rear+hinged.PLATE_THICKNESS
+    face_y = rear+thickness
     if p.outer_width < hinged.WIDTH+2:
         raise ValueError('Wallet must be wider than the money clip')
-    if p.height < hinged.TIP_X+hinged.PLATE_THICKNESS+2:
+    if p.height < hinged.TIP_X+thickness+2:
         raise ValueError('Wallet is too short for the money clip')
     if wallet.clip_style == 'hinged':
-        root, closing, fixed = hinged.make_clip(90, magnet_pockets=not side)
+        root, closing, fixed = hinged.make_clip(90, magnet_pockets=not side, thickness=thickness)
         mount = Pos(0, face_y, 0)*Rot(0, 0, 90)
         fixed = mount*fixed
-        fixed_location = (mount*hinged.main_hinge_location(-90)
-                     * Pos(0, 0, 2*hinged.PIVOT_Z)*Rot(180, 0, 0)
-                     * hinged.moving_body_location())
+        fixed_location = (mount*hinged.main_hinge_location(-90, thickness)
+                     * Pos(0, 0, 2*thickness)*Rot(180, 0, 0)
+                     * hinged.moving_body_location(thickness))
         moving_location = mount
         cavities = (fixed_location*side_load.plate_cavities(latch=False) if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
@@ -673,11 +674,11 @@ def attach_clip(wallet):
             b.size.X+2, b.max.Y-rear+1, b.size.Z+2,
             align=(Align.MIN, Align.MIN, Align.MIN))
         fixed = blend_clip_edges(fixed & keep, cavities, p, face_y)
-        axis = Pos(0, face_y, hinged.PIVOT_Z)*Rot(0, 90, 0)*Cylinder(
-            hinged.KNUCKLE_RADIUS+.35, hinged.WIDTH+.7,
+        axis = Pos(0, face_y, thickness)*Rot(0, 90, 0)*Cylinder(
+            thickness+.35, hinged.WIDTH+.7,
             align=(Align.CENTER, Align.CENTER, Align.CENTER))
         foot = Pos(-hinged.WIDTH/2-.35, rear-.1, -.1)*Box(
-            hinged.WIDTH+.7, hinged.PLATE_THICKNESS+1.6, 1.3,
+            hinged.WIDTH+.7, thickness+1.6, 1.3,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = (case-axis-foot).fuse(fixed)-cavities
         if side:
@@ -688,16 +689,16 @@ def attach_clip(wallet):
         for shape, name in zip(wallet.extras, ('Root link', 'Closing plate')):
             shape.label, shape.color = f'PLA - Hinged money clip {name}', Color(.90, .65, .20)
     else:
-        parts = mixed.make_clip(magnet_pockets=not side)
+        parts = mixed.make_clip(magnet_pockets=not side, thickness=thickness)
         mount = Pos(0, face_y, 0)
         fixed, moving = mount*parts.fixed, mount*parts.moving
-        fixed_location = mount*mixed.plate_location()
-        moving_location = mount*mixed.plate_location(True)
+        fixed_location = mount*mixed.plate_location(thickness=thickness)
+        moving_location = mount*mixed.plate_location(True, thickness=thickness)
         cavities = (fixed_location*side_load.plate_cavities(latch=False) if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
         back, clearance, ramp = rear+.8, .35, .6
-        front = face_y+mixed.PRINT_GAP+mixed.PLATE_THICKNESS+1
+        front = face_y+mixed.PRINT_GAP+thickness+1
         profile = Polygon((back+clearance, 0), (front, 0),
                           (front, mixed.ANCHOR_TOP+1), (back, mixed.ANCHOR_TOP+1),
                           (back, mixed.ANCHOR_BASE),
@@ -825,13 +826,20 @@ def export_design(p, clip_style, output):
               'case_width_mm': p.outer_width, 'case_height_mm': p.height,
               'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
               'rear_wall_inner_y_mm': p.rear_wall_inner_y,
-              'money_face_y_mm': p.rear_wall_inner_y+hinged.PLATE_THICKNESS if clip_style != 'none' else None,
+              'money_face_y_mm': (p.rear_wall_inner_y+(side_load.PLATE_THICKNESS if p.magnet_loading == 'side'
+                                                    else hinged.PLATE_THICKNESS)) if clip_style != 'none' else None,
               'magnet_loading': {'type': p.magnet_loading if clip_style != 'none' else None,
                                  'magnet_size_mm': [10, 5, 2],
                                  'carrier_count': len(wallet.carriers),
                                  'magnets_per_carrier': 4 if wallet.carriers else None,
                                  'backing_mm': side_load.BACKING if wallet.carriers else None,
                                  'money_face_skin_mm': side_load.FACE_SKIN if wallet.carriers else None,
+                                 'carrier_thickness_mm': side_load.CARRIER_THICKNESS if wallet.carriers else None,
+                                 'channel_depth_mm': side_load.CHANNEL_DEPTH if wallet.carriers else None,
+                                 'plate_thickness_mm': side_load.PLATE_THICKNESS if wallet.carriers else None,
+                                 'magnet_retention': 'lower corner stops and two flexible upper catches' if wallet.carriers else None,
+                                 'minimum_magnet_to_money_face_mm': round(side_load.FACE_SKIN+side_load.CARRIER_THICKNESS
+                                                                        -side_load.CATCH_UNDERSIDE, 2) if wallet.carriers else None,
                                  'carrier_tail_inset_mm': side_load.TAIL_INSET if wallet.carriers else None,
                                  'access': 'outside left wallet edge; closing plate opposite edge' if wallet.carriers else None,
                                  'upright_channel_roof_degrees': 45 if wallet.carriers else None,

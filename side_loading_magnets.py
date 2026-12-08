@@ -3,21 +3,29 @@
 Coordinates follow magnetic_money_clip: X is jaw length (upright height),
 Y is across the jaw and the loading direction, Z is plate thickness.
 Carrier geometry is returned flat on Z=0; install it at Z=0.9 mm.
+Snap frames are 2.6 mm thick and require the matching 4.0 mm plates.
 """
 from build123d import (
-    Align, Box, Color, Compound, Mesher, Plane, Polygon, Pos, RectangleRounded,
-    Rot, export_step, extrude,
+    Align, Bezier, Box, BuildLine, Color, Compound, Mesher, Plane, Polygon,
+    Polyline, Pos, RectangleRounded, Rot, export_step, extrude, make_face,
 )
 
 import magnetic_money_clip as clip
 
 BACKING = .8
 FACE_SKIN = .4
-CHANNEL_DEPTH = clip.PLATE_THICKNESS-BACKING-FACE_SKIN
+CARRIER_THICKNESS = clip.MAGNET_THICKNESS+.6
+CHANNEL_DEPTH = round(CARRIER_THICKNESS+.2, 2)
+PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
 CARRIER_HEIGHT = clip.MAGNET_LENGTH+2.0
 CHANNEL_HALF_HEIGHT = CARRIER_HEIGHT/2+.2
-CARRIER_THICKNESS = clip.MAGNET_THICKNESS
 INSTALL_Z = BACKING+.1
+MAGNET_SEAT_Z = .3
+STOP_THICKNESS = .2
+CATCH_UNDERSIDE = CARRIER_THICKNESS-.2
+MAGNET_CATCH_BEAM = .8
+MAGNET_CATCH_REACH = .25
+MAGNET_CATCH_LENGTH = 5.6
 CARRIER_END = clip.WIDTH/2-1.1
 CHANNEL_END = CARRIER_END+.2
 WINDOW_SIZE = (clip.MAGNET_LENGTH+.2, clip.MAGNET_WIDTH+.2)
@@ -63,7 +71,7 @@ def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
         raise ValueError('Side loading needs at least a 2.2 mm wallet back wall')
     cuts = []
     for row in rows:
-        low, high = BACKING, max(back_wall, clip.PLATE_THICKNESS)+.2
+        low, high = BACKING, max(back_wall, PLATE_THICKNESS)+.2
         half = CHANNEL_HALF_HEIGHT
         cuts.append(depth_prism([(row-half, low), (row+half, low),
                                  (row+half+high-low, high), (row-half, high)],
@@ -90,6 +98,39 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True):
     for y in MAGNET_Y:
         frame -= Pos(0, y, -.1)*extrude(
             RectangleRounded(*WINDOW_SIZE, .2), amount=CARRIER_THICKNESS+.2)
+        # Diagonal fingers flex in the bed plane. Their curved entries
+        # retain a real ledge at 0.2 mm layer centres.
+        span = MAGNET_CATCH_LENGTH+.4
+        for sign in (-1, 1):
+            edge = WINDOW_SIZE[1]/2
+            outer = sign*(edge+MAGNET_CATCH_BEAM)
+            end = outer+sign*.4
+            if sign > 0 and CARRIER_END-(y+end) < .8:
+                end = CARRIER_END-y+.1
+            if sign < 0 and y+end+CARRIER_END < .8:
+                end = -CARRIER_END-y-.1
+            frame -= Pos(-span/2, y+min(outer, end), -.1)*Box(
+                span, abs(end-outer), CARRIER_THICKNESS+.2,
+                align=(Align.MIN, Align.MIN, Align.MIN))
+            free = span/2-.4 if sign > 0 else -span/2
+            frame -= Pos(free, y+(edge-.2 if sign > 0 else -edge-MAGNET_CATCH_BEAM), -.1)*Box(
+                .4, MAGNET_CATCH_BEAM+.2, CARRIER_THICKNESS+.2,
+                align=(Align.MIN, Align.MIN, Align.MIN))
+            tip = (sign*(edge-MAGNET_CATCH_REACH), CATCH_UNDERSIDE)
+            top = (sign*edge, CARRIER_THICKNESS)
+            with BuildLine() as outline:
+                Polyline(tip, (sign*(edge+.3), CATCH_UNDERSIDE),
+                         (sign*(edge+.3), CARRIER_THICKNESS), top)
+                Bezier(top, (tip[0], (CATCH_UNDERSIDE+CARRIER_THICKNESS)/2), tip)
+            lip = make_face(outline.edges())
+            lip_x = span/2-.4-1.6 if sign > 0 else -span/2+.4
+            frame = frame.fuse(Pos(lip_x, y, 0)*extrude(
+                Plane.YZ*lip, amount=1.6, dir=(1, 0, 0)))
+            # Corner stops leave most of each magnet face open.
+            for x in (-4.2, 4.2):
+                frame = frame.fuse(Pos(x, y+sign*(edge-.05), 0)*Box(
+                    1.2, .8, STOP_THICKNESS,
+                    align=(Align.CENTER, Align.CENTER, Align.MIN)))
     # The slit and transverse relief free an 8.5 mm arm; its inboard end
     # stays joined to the frame. The tooth flexes 0.25 mm past the entry.
     frame -= Pos(beam_inner, -half_width+.6, -.1)*Box(
@@ -118,7 +159,7 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True):
 def magnets(row):
     result = []
     for y in MAGNET_Y:
-        magnet = Pos(row, y, INSTALL_Z)*Box(
+        magnet = Pos(row, y, INSTALL_Z+MAGNET_SEAT_Z)*Box(
             clip.MAGNET_LENGTH, clip.MAGNET_WIDTH, clip.MAGNET_THICKNESS,
             align=(Align.CENTER, Align.CENTER, Align.MIN))
         magnet.label, magnet.color = 'Inspection only - 10 x 5 x 2 mm magnet', Color(.65, .67, .69)
@@ -135,7 +176,7 @@ def make_fit_test(wallet_width=58.98, back_wall=2.4):
     body = Pos(height/2, 0, 0)*Box(height, wallet_width, back_wall,
                                    align=(Align.CENTER, Align.CENTER, Align.MIN))
     raised = Pos(height/2, 0, back_wall)*Box(
-        height, clip.WIDTH, clip.PLATE_THICKNESS-back_wall,
+        height, clip.WIDTH, PLATE_THICKNESS-back_wall,
         align=(Align.CENTER, Align.CENTER, Align.MIN))
     body = body.fuse(raised)-plate_cavities(latch=False, rows=(row,))
     body -= access_cavities(half, back_wall, rows=(row,))

@@ -52,18 +52,43 @@ class CarrierTests(unittest.TestCase):
                 self.assertAlmostEqual(carrier.bounding_box().min.Z, load.INSTALL_Z, places=6)
                 for magnet in load.magnets(0):
                     self.assertLess(common_volume(carrier, magnet), 1e-6)
+                    self.assertGreater(common_volume(carrier, Pos(0, 0, .2)*magnet), .005)
+                    self.assertGreater(common_volume(carrier, Pos(0, 0, -.2)*magnet), .01)
+                self.assertAlmostEqual(carrier.bounding_box().size.Z, 2.6, places=6)
+                for y in load.MAGNET_Y:
+                    for sign in (-1, 1):
+                        # Actual material overlaps the magnet edge at the
+                        # centre of its 0.2 mm retaining layer.
+                        ledge = Pos(sign*1.8, y+sign*2.46, load.INSTALL_Z+2.5)*Box(.02, .02, .02)
+                        self.assertAlmostEqual(common_volume(carrier, ledge), ledge.volume, places=7)
                 mesh = Mesher()
                 mesh.add_shape(carrier, linear_deflection=.01)
                 self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
 
     def test_channels_keep_the_continuous_backing_and_thin_front_skin(self):
-        plate = Pos(27, 0, clip.PLATE_THICKNESS/2)*Box(20, clip.WIDTH, clip.PLATE_THICKNESS)
+        plate = Pos(27, 0, load.PLATE_THICKNESS/2)*Box(20, clip.WIDTH, load.PLATE_THICKNESS)
         plate -= load.plate_cavities()
         for x, y in clip.MAGNET_CENTRES[:4]:
-            for start, thickness in ((0, load.BACKING), (clip.PLATE_THICKNESS-load.FACE_SKIN, load.FACE_SKIN)):
+            for start, thickness in ((0, load.BACKING), (load.PLATE_THICKNESS-load.FACE_SKIN, load.FACE_SKIN)):
                 skin = Pos(x, y, start)*Box(9.8, 4.8, thickness,
                                            align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common_volume(plate, skin), skin.volume, places=6)
+
+
+class ThickerClipTests(unittest.TestCase):
+    def test_four_mm_hinged_jaws_keep_both_joints_clear(self):
+        for primary, secondary in ((0, 0), (14, 0), (45, 0), (90, -20),
+                                   (90, 0), (90, 20), (135, 0), (180, 0)):
+            parts = clip.make_clip(primary, secondary, magnet_pockets=False,
+                                   thickness=load.PLATE_THICKNESS)
+            with self.subTest(primary=primary, secondary=secondary):
+                for part in parts:
+                    self.assertTrue(part.is_valid)
+                    self.assertEqual(len(part.solids()), 1)
+                for a, b in combinations(parts, 2):
+                    self.assertLess(common_volume(a, b), 1e-6)
+                if primary:
+                    self.assertAlmostEqual(parts[0].distance_to(parts[2]), clip.RADIAL_CLEARANCE, places=5)
 
 
 class SideWalletTests(unittest.TestCase):
@@ -115,7 +140,7 @@ class SideWalletTests(unittest.TestCase):
             p = build.parameters
             fixed = build.magnet_mounts[0]
             for row, carrier in zip(clip.MAGNET_ROWS, build.installed_carriers[:2]):
-                tail_band = fixed*Pos(row, -p.outer_width/2+5, clip.PLATE_THICKNESS/2)*Box(12, 6, clip.PLATE_THICKNESS)
+                tail_band = fixed*Pos(row, -p.outer_width/2+5, load.PLATE_THICKNESS/2)*Box(12, 6, load.PLATE_THICKNESS)
                 tail = carrier & tail_band
                 self.assertAlmostEqual(tail.bounding_box().max.Y, p.back_outer_y-load.TAIL_INSET, places=5)
                 backing = fixed*Pos(row, 0, 0)*Box(10, p.outer_width-1, load.BACKING,

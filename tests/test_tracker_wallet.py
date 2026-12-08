@@ -294,7 +294,7 @@ class TrackerExportTests(unittest.TestCase):
             self.assertFalse(report['tracker_slot']['moves_with_lifter'])
             self.assertAlmostEqual(report['tracker_slot']['added_depth_mm'], 3.18)
             self.assertAlmostEqual(report['money_face_y_mm']-report['rear_wall_inner_y_mm'],
-                                   wallet.hinged.PLATE_THICKNESS)
+                                   wallet.side_load.PLATE_THICKNESS)
 
 
 if __name__ == '__main__':

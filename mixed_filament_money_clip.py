@@ -57,29 +57,31 @@ class ClipParts:
         return Compound([self.fixed, self.moving, self.tpu])
 
 
-def plate_location(moving=False, gap=PRINT_GAP):
+def plate_location(moving=False, gap=PRINT_GAP, thickness=PLATE_THICKNESS):
     if moving:
-        return Pos(0, gap+PLATE_THICKNESS, 0) * Rot(0, 0, 180) * UPRIGHT
-    return Pos(0, -PLATE_THICKNESS, 0) * UPRIGHT
+        return Pos(0, gap+thickness, 0) * Rot(0, 0, 180) * UPRIGHT
+    return Pos(0, -thickness, 0) * UPRIGHT
 
 
-def make_rigid_plate(*, moving=False, magnet_pockets=True):
+def make_rigid_plate(*, moving=False, magnet_pockets=True, thickness=PLATE_THICKNESS):
     """Retain the original magnet-bearing plate, without either pin hinge."""
+    if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
+        raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
     # Keep the old root outline corners below the new, lower TPU/PLA seam.
     start = min(original.BODY_START_X, ANCHOR_BASE-original.CORNER_RADIUS)
     jaw = Pos((start+TIP_HEIGHT)/2, 0, 0) * extrude(
         RectangleRounded(TIP_HEIGHT-start, WIDTH, original.CORNER_RADIUS),
-        amount=PLATE_THICKNESS)
+        amount=thickness)
     rims = [e for e in jaw.edges() if e.bounding_box().size.Z < 1e-6]
     jaw = fillet(rims, original.PLATE_EDGE_RADIUS)
     # Everything below the rigid plate belongs to the TPU bottom section.
     keep = Pos(ANCHOR_BASE, -WIDTH, -1) * Box(
-        TIP_HEIGHT-ANCHOR_BASE+1, 2*WIDTH, PLATE_THICKNESS+2,
+        TIP_HEIGHT-ANCHOR_BASE+1, 2*WIDTH, thickness+2,
         align=(Align.MIN, Align.MIN, Align.MIN))
     jaw = jaw & keep
     if magnet_pockets:
         jaw = original.cut_magnet_pockets(jaw, money_side=True)
-    return original.add_finger_recesses(jaw) if moving else jaw
+    return original.add_finger_recesses(jaw, thickness) if moving else jaw
 
 
 def make_anchor_keys(y):
@@ -112,7 +114,7 @@ def make_anchor_keys(y):
     return Compound(children=keys)
 
 
-def make_tpu_bottom(gap=PRINT_GAP):
+def make_tpu_bottom(gap=PRINT_GAP, thickness=PLATE_THICKNESS):
     """One continuous, support-conscious U with thin vertical bending webs.
 
     The flat sole contacts the bed across the full width. Its curved bevels
@@ -121,7 +123,7 @@ def make_tpu_bottom(gap=PRINT_GAP):
     attachment roots, so the magnet pockets can remain rigid.
     """
     centre = gap/2
-    radius = (PLATE_THICKNESS+gap)/2
+    radius = (thickness+gap)/2
     outer, inner = radius+FLEXURE_THICKNESS/2, radius-FLEXURE_THICKNESS/2
     bend_z = outer
     left, right = centre-outer, centre+outer
@@ -132,11 +134,11 @@ def make_tpu_bottom(gap=PRINT_GAP):
         Bezier((right-BED_BEVEL_RUN, 0), (right-BED_BEVEL_RUN/2, BED_BEVEL_RUN/2),
                (right, BED_BEVEL_RUN), (right, BED_BEVEL))
         Polyline((right, BED_BEVEL), (right, FLEXURE_TOP),
-                 (gap+PLATE_THICKNESS, ANCHOR_BASE), (gap, ANCHOR_BASE),
+                 (gap+thickness, ANCHOR_BASE), (gap, ANCHOR_BASE),
                  (centre+inner, FLEXURE_TOP), (centre+inner, bend_z))
         CenterArc((centre, bend_z), inner, 0, -180)
         Polyline((centre-inner, bend_z), (centre-inner, FLEXURE_TOP),
-                 (0, ANCHOR_BASE), (-PLATE_THICKNESS, ANCHOR_BASE),
+                 (0, ANCHOR_BASE), (-thickness, ANCHOR_BASE),
                  (left, FLEXURE_TOP), (left, BED_BEVEL))
     section = make_face(boundary.edges())
     # Section X/Y are world Y/Z, extruded across world X.
@@ -145,21 +147,25 @@ def make_tpu_bottom(gap=PRINT_GAP):
     return bottom
 
 
-def make_clip(gap=PRINT_GAP, *, magnet_pockets=True):
+def make_clip(gap=PRINT_GAP, *, magnet_pockets=True, thickness=PLATE_THICKNESS):
     if gap < 0.4:
         raise ValueError('Keep at least 0.4 mm between upright jaws for printing')
     first_pocket = min(x for x, _ in original.MAGNET_CENTRES) - sum(original.CAP_SEAT_SIZE)/2
     if ANCHOR_TOP+0.4 > first_pocket:
         raise ValueError('TPU anchors need clearance below the first magnet seats')
-    if ANCHOR_CORE_THICKNESS > PLATE_THICKNESS-1.6+1e-9:
+    if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
+        raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
+    if ANCHOR_CORE_THICKNESS > thickness-1.6+1e-9:
         raise ValueError('Anchor sockets must retain at least 0.8 mm rigid face skins')
-    fixed_keys = make_anchor_keys(-PLATE_THICKNESS/2)
-    moving_keys = make_anchor_keys(gap+PLATE_THICKNESS/2)
-    fixed = plate_location(gap=gap) * make_rigid_plate(magnet_pockets=magnet_pockets)
-    moving = plate_location(True, gap) * make_rigid_plate(moving=True, magnet_pockets=magnet_pockets)
+    fixed_keys = make_anchor_keys(-thickness/2)
+    moving_keys = make_anchor_keys(gap+thickness/2)
+    fixed = plate_location(gap=gap, thickness=thickness) * make_rigid_plate(
+        magnet_pockets=magnet_pockets, thickness=thickness)
+    moving = plate_location(True, gap, thickness) * make_rigid_plate(
+        moving=True, magnet_pockets=magnet_pockets, thickness=thickness)
     fixed = (fixed-fixed_keys).solids()[0]
     moving = (moving-moving_keys).solids()[0]
-    tpu = make_tpu_bottom(gap).fuse(*fixed_keys.solids(), *moving_keys.solids())
+    tpu = make_tpu_bottom(gap, thickness).fuse(*fixed_keys.solids(), *moving_keys.solids())
     for shape, name, color in (
         (fixed, 'PLA - wallet-side magnet plate', (0.25, 0.50, 0.75)),
         (moving, 'PLA - closing magnet plate', (0.90, 0.65, 0.20)),
