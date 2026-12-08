@@ -38,6 +38,8 @@ TAIL_INSET = 0.0
 MOUTH_LENGTH = .8
 MOUTH_OVERLAP = .6
 MOUTH_CLEARANCE = .1
+PLATE_ENTRY_PLUG_LENGTH = .8
+PLATE_ENTRY_SIDE_CLEARANCE = .1
 MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
 LEFT_MAGNET_Y = tuple(y for y in MAGNET_Y if y < 0)
 
@@ -163,6 +165,14 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
                              (CHANNEL_HALF_HEIGHT-.1+tail_height, tail_height),
                              (-CHANNEL_HALF_HEIGHT+.1, tail_height)], start, TAIL_END)
         frame = frame.fuse(guide)
+        # The open wallet guide becomes a peaked tunnel at the plate edge.
+        # Close that inner mouth as well as the outer wallet-wall entrance.
+        peak_half = CHANNEL_HALF_HEIGHT-PLATE_ENTRY_SIDE_CLEARANCE
+        plug = depth_prism([(-peak_half, 0), (peak_half, 0),
+                            (peak_half+CHANNEL_DEPTH/2, CHANNEL_DEPTH/2),
+                            (peak_half, CHANNEL_DEPTH), (-peak_half, CHANNEL_DEPTH)],
+                           TAIL_END, TAIL_END+PLATE_ENTRY_PLUG_LENGTH)
+        frame = frame.fuse(plug)
     head = depth_prism(mouth_profile(back_wall, open_back), start, start+MOUTH_LENGTH)
     frame = frame.fuse(head)
     cut_height = max(CARRIER_THICKNESS, back_wall-BACKING, CHANNEL_DEPTH)+.2

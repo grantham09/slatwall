@@ -673,7 +673,10 @@ positions are used on both plates.
 On the recessed plate, shaped solid tails fill the angled guides up to the
 wallet's back surface. **Overlapping solid end caps** seat in shallow rebates
 and close the side loading openings; 0.1 mm fit seams remain. Blind finger
-holds leave a solid wall behind the ports. Each four-magnet insert has one
+holds leave a solid wall behind the ports. A second **0.8 mm-long peaked
+plug** on each recessed insert fills the full roof profile where the wallet
+guide enters the thicker money-clip plate, with 0.1 mm side clearance.
+Each four-magnet insert has one
 **0.8 mm-thick, 8.5 mm-long latch arm** at its lower row. Release it from the
 exposed wallet guide, or through the closing plate's small tool opening,
 then pull the insert out. Inserts print flat beside the wallet in PLA,
@@ -729,6 +732,8 @@ and imported Cascade-wallet scripts retain their original cap design.
 ![Native wallet with mixed-filament clip](docs/parametric_wallet_mixed.png)
 
 ![Seated inserts cover the loading ports](docs/side_loading_closed.png)
+
+![Peaked plugs fill the recessed plate entrance](docs/side_loading_peaked_entry.png)
 
 ![Cutaway showing the centre spine and opposed inserts](docs/side_loading_wallet.png)
 

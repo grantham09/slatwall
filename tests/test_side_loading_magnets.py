@@ -100,6 +100,21 @@ class CarrierTests(unittest.TestCase):
                     cover = Pos(7, side*(half_width-5), height-.1)*Box(.3, .4, .1)
                     self.assertAlmostEqual(common_volume(insert, cover), cover.volume, places=6)
 
+    def test_recessed_insert_closes_the_peaked_plate_entrance(self):
+        # Check the inner plate mouth separately from the sloping wallet rim.
+        # In particular the upper roof and apex must contain solid plastic.
+        h, depth = load.CHANNEL_HALF_HEIGHT-.15, load.CHANNEL_DEPTH
+        opening = load.depth_prism([(-h, 0), (h, 0), (h+depth/2, depth/2),
+                                    (h, depth), (-h, depth)],
+                                   -clip.WIDTH/2+.15, -clip.WIDTH/2+.65)
+        widths = (wallet.WalletParameters().outer_width,
+                  wallet.WalletParameters(side_wall=3).outer_width)
+        for half, wall, side in product((w/2 for w in widths), (2.2, 2.4, 3.0), (-1, 1)):
+            with self.subTest(half_width=half, back_wall=wall, side=side):
+                insert = load.make_carrier(half, wall, side=side, open_back=True)
+                covered = load.handed(opening, side)
+                self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
+
 
 class ThickerClipTests(unittest.TestCase):
     def test_four_mm_hinged_jaws_keep_both_joints_clear(self):
