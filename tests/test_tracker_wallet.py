@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 from dataclasses import replace
 from io import StringIO
+from itertools import combinations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from build123d import Align, Box, Mesher, Pos, RectangleRounded
+from build123d import Align, Box, GeomType, Mesher, Pos, RectangleRounded
 import trimesh
 
 import parametric_wallet as wallet
@@ -64,6 +65,38 @@ class TrackerOptionTests(unittest.TestCase):
 
 
 class TrackerNotchTests(unittest.TestCase):
+    def test_upper_shoulders_are_tangent_and_keep_the_scoop_depth(self):
+        for radius in (0, 1, 2, 4):
+            p = wallet.WalletParameters(tracker_slot=True, tracker_notch_shoulder_radius=radius)
+            profile = wallet.tracker_notch_profile(p)
+            self.assertTrue(profile.is_valid)
+            self.assertAlmostEqual(profile.bounding_box().min.Y, p.height-6, places=6)
+            self.assertAlmostEqual(profile.bounding_box().min.X, -profile.bounding_box().max.X, places=6)
+            arcs = [edge for edge in profile.edges() if edge.geom_type == GeomType.CIRCLE]
+            self.assertEqual(len(arcs), 3 if radius else 1)
+            self.assertEqual(sorted(round(edge.radius, 6) for edge in arcs),
+                             sorted((radius, radius, 6)) if radius else [6])
+            if not radius:
+                continue
+            joins, top_tangents = 0, 0
+            for edge in arcs:
+                for t in (0, 1):
+                    if abs(edge.position_at(t).Y-p.height) < 1e-6:
+                        self.assertAlmostEqual(edge.tangent_at(t).Y, 0, places=6)
+                        top_tangents += 1
+            for first, second in combinations(arcs, 2):
+                for a in (0, 1):
+                    for b in (0, 1):
+                        if (first.position_at(a)-second.position_at(b)).length < 1e-6:
+                            self.assertAlmostEqual(abs(first.tangent_at(a).dot(second.tangent_at(b))),
+                                                   1, places=6)
+                            joins += 1
+            self.assertEqual(joins, 2)
+            self.assertEqual(top_tangents, 2)
+        for radius in (-.1, 6.1, float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                wallet.WalletParameters(tracker_slot=True, tracker_notch_shoulder_radius=radius)
+
     def test_half_moon_passes_through_full_height_walls_at_each_capacity(self):
         for count in range(3, 10):
             p = wallet.WalletParameters(card_count=count, tracker_slot=True, top_catches=False)
@@ -76,7 +109,11 @@ class TrackerNotchTests(unittest.TestCase):
                     middle = start+thickness/2
                     opening = Pos(0, middle, p.height-2.5)*Box(2, thickness-.1, 1)
                     self.assertLess(abs(common_volume(case, opening)), 1e-6)
-                    # Preserve the circular shoulders and material below R6.
+                    # The old sharp shoulder material is now relieved on
+                    # both walls; the lower R6 scoop remains unchanged.
+                    for x in (-6.4, 6.4):
+                        shoulder = Pos(x, middle, p.height-.15)*Box(.05, thickness-.1, .05)
+                        self.assertLess(abs(common_volume(case, shoulder)), 1e-6)
                     for x, z in ((0, p.height-7), (8, p.height-2.5), (-8, p.height-2.5)):
                         solid = Pos(x, middle, z)*Box(.4, thickness-.1, .4)
                         self.assertAlmostEqual(common_volume(case, solid), solid.volume, places=6)

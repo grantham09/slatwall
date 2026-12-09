@@ -7,7 +7,7 @@ existing money clip mounts on the back (+Y). Dimensions are millimetres.
 import argparse
 from copy import deepcopy
 from dataclasses import dataclass, field
-from math import atan2, ceil, cos, degrees, floor, isfinite, radians, sin
+from math import atan2, ceil, cos, degrees, floor, isfinite, radians, sin, sqrt
 from pathlib import Path
 import json
 
@@ -69,6 +69,7 @@ class WalletParameters:
     tracker_divider: float = 0.8
     tracker_divider_clearance: float = 0.8
     tracker_rail_width: float = 2.0
+    tracker_notch_shoulder_radius: float = 2.0
 
     def __post_init__(self):
         if self.magnet_loading not in ('side', 'caps'):
@@ -94,6 +95,8 @@ class WalletParameters:
                 raise ValueError('Keep at least 0.4 mm above the full lifter sweep')
             if not .8 <= self.tracker_rail_width < self.inner_width/2-1:
                 raise ValueError('Tracker side rails must be at least 0.8 mm wide and leave an open centre')
+            if not isfinite(self.tracker_notch_shoulder_radius) or not 0 <= self.tracker_notch_shoulder_radius <= 6:
+                raise ValueError('Tracker notch shoulder radius must be between 0 and 6 mm')
             if self.axial_clearance <= 0:
                 raise ValueError('The tracker slot needs positive axial_clearance for fit and catch gaps')
         if not 0 < self.card_corner_radius < min(self.card_width, self.card_height)/2:
@@ -464,6 +467,22 @@ def add_top_catches(case, p, slot_front=None, slot_back=None):
     return case
 
 
+def tracker_notch_profile(p):
+    """R6 scoop with tangent shoulder arcs into the horizontal top edge."""
+    radius, shoulder = 6.0, p.tracker_notch_shoulder_radius
+    half_width = sqrt(radius**2+2*radius*shoulder)
+    angle = degrees(atan2(shoulder, half_width))
+    with BuildLine() as outline:
+        if shoulder:
+            CenterArc((-half_width, p.height-shoulder), shoulder, 90, angle-90)
+        CenterArc((0, p.height), radius, 180+angle, 180-2*angle)
+        if shoulder:
+            CenterArc((half_width, p.height-shoulder), shoulder, 180-angle, angle-90)
+        Polyline((half_width, p.height), (half_width, p.height+1),
+                 (-half_width, p.height+1), (-half_width, p.height))
+    return make_face(outline.edges())
+
+
 def make_case(p):
     case = y_extrude(case_outline(p), 0, p.back_outer_y)
     cavity = Pos(-p.inner_width/2, p.front_wall, p.floor_thickness)*Box(
@@ -496,7 +515,7 @@ def make_case(p):
             disc = Pos(sign*(inner+radius), p.tracker_rail_top_z-radius)*Circle(radius)
             case = case-y_extrude(square-disc, p.back_inner_y, p.tracker_divider)
         # Align finger access across the remaining full-height walls.
-        case = case-y_cylinder(0, -.1, p.height, 6, p.back_outer_y+.2)
+        case = case-y_extrude(tracker_notch_profile(p), -.1, p.back_outer_y+.2)
     # Open the floor around the moving comb. Its bottom prints directly on
     # the bed, rather than starting with a long unsupported internal arm.
     for i in range(p.card_count):

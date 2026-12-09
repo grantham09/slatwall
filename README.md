@@ -617,8 +617,13 @@ card compartments.
 
 The shared top corner clamps retain the tracker. A **6 mm radius half-moon
 notch** aligns the front and rear walls above the open divider for manual
-removal and charging. The tracker stays at its seated height when the
-button raises the other cards.
+removal and charging. Its upper shoulders have **2 mm tangent rounds**
+into the horizontal top edge, keeping the scoop 6 mm deep and smoothing
+both walls. Adjust `tracker_notch_shoulder_radius` to change these rounds;
+zero restores the sharp shoulder outline. The tracker stays at its seated
+height when the button raises the other cards.
+
+![Top notch shoulders before and after adding tangent rounds](docs/wallet_notch_shoulder_rounding.png)
 
 ![Aligned half-moon access above the open divider](docs/parametric_wallet_notch.png)
 
