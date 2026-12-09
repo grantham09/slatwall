@@ -132,8 +132,9 @@ class WalletParameters:
             raise ValueError('The shortest rounded lifting end must finish before the pivot')
         if not 0 < self.lifter_flat_fraction < 1:
             raise ValueError('lifter_flat_fraction must be between 0 and 1')
-        if min(self.front_wall, self.back_wall, self.side_wall, self.floor_thickness) <= 0:
-            raise ValueError('Wall and floor dimensions must be positive')
+        if any(not isfinite(value) or value <= 0 for value in
+               (self.front_wall, self.back_wall, self.side_wall, self.floor_thickness)):
+            raise ValueError('Wall and floor dimensions must be positive finite values')
         if (abs(self.longest_toe_x) >= self.card_width/2
                 or self.pivot_x+self.hub_radius+self.radial_clearance >= self.inner_width/2):
             raise ValueError('The card cavity must contain the lifter and its pivot clearance')
@@ -167,6 +168,22 @@ class WalletParameters:
     @property
     def back_outer_y(self):
         return self.rear_wall_inner_y+self.back_wall
+
+    @property
+    def clip_plate_thickness(self):
+        return side_load.PLATE_THICKNESS if self.magnet_loading == 'side' else hinged.PLATE_THICKNESS
+
+    @property
+    def clip_face_y(self):
+        return self.rear_wall_inner_y+max(self.back_wall, self.clip_plate_thickness)
+
+    @property
+    def clip_back_y(self):
+        return self.clip_face_y-self.clip_plate_thickness
+
+    @property
+    def clip_wall_depth(self):
+        return self.back_outer_y-self.clip_back_y
 
     @property
     def tracker_front_y(self):
@@ -716,10 +733,10 @@ def attach_clip(wallet):
     p, case = wallet.parameters, wallet.case
     rear = p.rear_wall_inner_y
     side = p.magnet_loading == 'side'
-    thickness = side_load.PLATE_THICKNESS if side else hinged.PLATE_THICKNESS
-    if side and not 2.2 <= p.back_wall <= 3.0:
-        raise ValueError('Side loading needs a wallet back wall between 2.2 and 3.0 mm')
-    face_y = rear+thickness
+    thickness = p.clip_plate_thickness
+    if side and p.back_wall < 2.2:
+        raise ValueError('Side loading needs a wallet back wall of at least 2.2 mm')
+    face_y = p.clip_face_y
     if p.outer_width < hinged.WIDTH+2:
         raise ValueError('Wallet must be wider than the money clip')
     if p.height < hinged.TIP_X+thickness+2:
@@ -741,10 +758,14 @@ def attach_clip(wallet):
             b.size.X+2, b.max.Y-rear+1, b.size.Z+2,
             align=(Align.MIN, Align.MIN, Align.MIN))
         fixed = blend_clip_edges(fixed & keep, cavities, p, face_y)
+        # A flush wall reaches the concave blend above the root link.
+        # Clear its rotational envelope as the surrounding wall grows.
+        projection = face_y-p.back_outer_y
+        axis_radius = thickness+.35+max(0, hinged.HINGE_BLEND_RADIUS-projection)
         axis = Pos(0, face_y, thickness)*Rot(0, 90, 0)*Cylinder(
-            thickness+.35, hinged.WIDTH+.7,
+            axis_radius, hinged.WIDTH+.7,
             align=(Align.CENTER, Align.CENTER, Align.CENTER))
-        foot = Pos(-hinged.WIDTH/2-.35, rear-.1, -.1)*Box(
+        foot = Pos(-hinged.WIDTH/2-.35, p.clip_back_y-.1, -.1)*Box(
             hinged.WIDTH+.7, thickness+1.6, 1.3,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = (case-axis-foot).fuse(fixed)-cavities
@@ -764,7 +785,7 @@ def attach_clip(wallet):
         cavities = (fixed_location*side_load.plate_cavities() if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
-        back, clearance, ramp = rear+.8, .35, .6
+        back, clearance, ramp = p.clip_back_y+.8, .35, .6
         front = face_y+mixed.PRINT_GAP+thickness+1
         profile = Polygon((back+clearance, 0), (front, 0),
                           (front, mixed.ANCHOR_TOP+1), (back, mixed.ANCHOR_TOP+1),
@@ -785,9 +806,9 @@ def attach_clip(wallet):
     case.label, case.color = f'PLA - Native wallet with {wallet.clip_style} money clip', Color(.43, .61, .75)
     wallet.case = case
     if side:
-        wallet.case = case-fixed_location*side_load.access_cavities(p.outer_width/2, p.back_wall)
+        wallet.case = case-fixed_location*side_load.access_cavities(p.outer_width/2, p.clip_wall_depth)
         wallet.case = fixed_location*side_load.round_wallet_access_edges(
-            fixed_location.inverse()*wallet.case, p.outer_width/2, p.back_wall, p.edge_radius)
+            fixed_location.inverse()*wallet.case, p.outer_width/2, p.clip_wall_depth, p.edge_radius)
         wallet.case.label, wallet.case.color = case.label, case.color
         wallet.magnet_mounts = [fixed_location, moving_location]
         for plate, location in enumerate(wallet.magnet_mounts):
@@ -936,8 +957,11 @@ def export_design(p, clip_style, output):
               'case_width_mm': p.outer_width, 'case_height_mm': p.height,
               'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
               'rear_wall_inner_y_mm': p.rear_wall_inner_y,
-              'money_face_y_mm': (p.rear_wall_inner_y+(side_load.PLATE_THICKNESS if p.magnet_loading == 'side'
-                                                    else hinged.PLATE_THICKNESS)) if clip_style != 'none' else None,
+              'back_wall_mm': p.back_wall,
+              'money_face_y_mm': p.clip_face_y if clip_style != 'none' else None,
+              'fixed_clip_projection_mm': round(p.clip_face_y-p.back_outer_y, 6) if clip_style != 'none' else None,
+              'fixed_clip_backing_mm': round(p.clip_back_y-p.rear_wall_inner_y+side_load.BACKING, 6)
+                                      if wallet.carriers else None,
               'magnet_loading': {'type': p.magnet_loading if clip_style != 'none' else None,
                                  'magnet_size_mm': [10, 5, 2],
                                  'carrier_count': len(wallet.carriers),
@@ -1023,6 +1047,8 @@ def main(argv=None):
     parser.add_argument('--cards', type=int, choices=range(3, 10), default=6)
     parser.add_argument('--card-thickness', type=float, default=.8,
                         help='Pitch for each card in mm; default 0.8, adjust for your actual cards')
+    parser.add_argument('--back-wall', type=float, default=WalletParameters.back_wall,
+                        help='Wallet back wall in mm; 4.0 makes the side-loading fixed plate flush')
     parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
     parser.add_argument('--magnet-loading', choices=('side', 'caps'), default='side',
                         help='Side carriers (default) or the previous individual snap caps')
@@ -1043,7 +1069,8 @@ def main(argv=None):
         suffix += '_caps'
     p = WalletParameters(card_count=args.cards, card_thickness=args.card_thickness,
                          tracker_slot=args.tracker_slot, tracker_thickness=args.tracker_thickness,
-                         tracker_height=args.tracker_height, magnet_loading=args.magnet_loading)
+                         tracker_height=args.tracker_height, magnet_loading=args.magnet_loading,
+                         back_wall=args.back_wall)
     mode = 'top_fit_test' if args.retention_fit_test else args.clip
     output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{mode}{suffix}'
     if args.retention_fit_test:

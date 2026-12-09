@@ -686,6 +686,29 @@ equals `back_inner_y` when the tracker slot is off. With the tracker slot
 enabled, this plane moves behind the tracker pocket. Changing card count
 or tracker thickness moves the entire clip to the new back wall.
 
+Use **`back_wall=4.0`**, or **`--back-wall 4`**, to make the fixed side-loading
+plate **flush with the surrounding wallet back**. The minimum wall is
+2.2 mm. At 4 mm the magnet backing is 0.8 mm; thicker walls add material
+behind the plate and move the clip outward to keep its face flush. Hinge
+and TPU clearances follow that mounting plane. The card chamber keeps its
+capacity. The moving jaw and hinge still sit outside the wall.
+
+```sh
+uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot --back-wall 4 \
+  --output output/parametric_wallet/6_cards_hinged_tracker_flush
+```
+
+Six-card examples with a **4 mm back wall**:
+
+- Hinged clip: [without tracker](models/parametric_wallet_6_cards_hinged_flush.3mf),
+  [with tracker](models/parametric_wallet_6_cards_hinged_tracker_flush.3mf).
+- PLA/TPU clip: [without tracker](models/parametric_wallet_6_cards_mixed_flush.3mf),
+  [with tracker](models/parametric_wallet_6_cards_mixed_tracker_flush.3mf).
+
+![Fixed plate at the middle rib: raised with a 2.4 mm wall, flush with a 4 mm wall](docs/wallet_flush_back_wall.png)
+
+![Hinged tracker wallet with its fixed plate flush in a 4 mm back wall](docs/hinged_wallet_flush.png)
+
 Both plates load from **both side edges**. Each row has two blind pockets,
 leaving a continuous **2.8 mm-wide centre spine** through the full plate
 thickness. The interior horizontal ribs between rows stay intact. The inner
@@ -699,10 +722,13 @@ row, with smooth transitions into the 0.8 mm backing and the wallet face.
 The upper curves stay within a 45-degree overhang limit in the upright
 print pose.
 
-The four groove exits have **0.6 mm rounds at the wallet's outside edges**.
+The four groove exits have rounds at the wallet's outside edges: up to
+**0.6 mm** for the usual guides and **0.25 mm** for the tighter deep guides.
 These soften the wallet corners without changing the recessed money-clip
-plate, tray seats or latches. They follow `edge_radius` up to 0.6 mm;
+plate, tray seats or latches. They follow `edge_radius` up to these limits;
 `edge_radius=0` disables these rounds too.
+Deep guides use short curved transitions and 45-degree ramps to preserve
+at least **0.8 mm between the rows** rather than merging the two openings.
 
 ![Wallet loading exit before and after rounding only the outside corner](docs/wallet_loading_corner_rounding.png)
 

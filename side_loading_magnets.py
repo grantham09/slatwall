@@ -5,6 +5,8 @@ Y is across the jaw and the loading direction, Z is plate thickness.
 Insert geometry is returned flat on Z=0; install it at the 0.8 mm backing.
 Snap frames are 2.6 mm thick and require the matching 4.0 mm plates.
 """
+from math import isfinite
+
 from build123d import (
     Align, Bezier, Box, BuildLine, Color, Compound, Mesher, Plane, Polygon,
     Polyline, Pos, RectangleRounded, Rot, export_step, extrude, fillet, make_face,
@@ -41,7 +43,9 @@ MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
 LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
 GUIDE_SPREAD_RATIO = 1.55  # Horizontal growth stays below the layer rise upright.
+GUIDE_MIN_WEB = .8
 ACCESS_EDGE_RADIUS = .6
+DEEP_ACCESS_EDGE_RADIUS = .25
 FIT_TEST_ROWS = (12.0, 34.0)
 FIT_TEST_HEIGHT = 48.0
 MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
@@ -113,24 +117,55 @@ def plate_cavities(*, latch=True, rows=clip.MAGNET_ROWS):
     return Compound(cuts)
 
 
+def _access_spread(back_wall, rows):
+    spread = GUIDE_SPREAD_RATIO*(back_wall-BACKING)
+    ordered = sorted(set(rows))
+    if len(ordered) > 1:
+        pitch = min(b-a for a, b in zip(ordered, ordered[1:]))
+        half = CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE
+        spread = min(spread, (pitch-GUIDE_MIN_WEB)/2-half)
+    if spread <= back_wall-BACKING:
+        raise ValueError('Magnet rows are too close for separate 45-degree wallet guides')
+    return spread
+
+
 def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
-    """Open, symmetric scallops blend the channel floor into the wallet face."""
-    if back_wall < 2.2:
-        raise ValueError('Side loading needs at least a 2.2 mm wallet back wall')
+    """Scallops use local plate depth, not any extra wall behind a flush clip."""
+    if not isfinite(back_wall) or not 2.2 <= back_wall <= PLATE_THICKNESS+1e-6:
+        raise ValueError('Local side-loading wall depth must be between 2.2 and 4.0 mm')
+    rows = tuple(rows)
+    spread = _access_spread(back_wall, rows)
+    rise = back_wall-BACKING
+    bounded = spread < GUIDE_SPREAD_RATIO*rise-1e-6
+    if bounded:
+        # Short tangent curves joined by a 45-degree ramp leave a solid web
+        # between rows, even when the plate is flush in a 4 mm wall.
+        bend = (spread-rise)/2
     cuts = []
     for row in rows:
         low, high = BACKING, max(back_wall, PLATE_THICKNESS)+.2
         half = CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE
-        spread = GUIDE_SPREAD_RATIO*(back_wall-low)
         with BuildLine() as outline:
             Polyline((-half, low), (half, low))
-            Bezier((half, low), (half+spread/3, low),
-                   (half+2*spread/3, back_wall), (half+spread, back_wall))
+            if bounded:
+                Bezier((half, low), (half+bend, low), (half+2*bend, low+bend))
+                Polyline((half+2*bend, low+bend), (half+spread-2*bend, back_wall-bend))
+                Bezier((half+spread-2*bend, back_wall-bend),
+                       (half+spread-bend, back_wall), (half+spread, back_wall))
+            else:
+                Bezier((half, low), (half+spread/3, low),
+                       (half+2*spread/3, back_wall), (half+spread, back_wall))
             Polyline((half+spread, back_wall), (half+spread+1, back_wall),
                      (half+spread+1, high), (-half-spread-1, high),
                      (-half-spread-1, back_wall), (-half-spread, back_wall))
-            Bezier((-half-spread, back_wall), (-half-2*spread/3, back_wall),
-                   (-half-spread/3, low), (-half, low))
+            if bounded:
+                Bezier((-half-spread, back_wall), (-half-spread+bend, back_wall),
+                       (-half-spread+2*bend, back_wall-bend))
+                Polyline((-half-spread+2*bend, back_wall-bend), (-half-2*bend, low+bend))
+                Bezier((-half-2*bend, low+bend), (-half-bend, low), (-half, low))
+            else:
+                Bezier((-half-spread, back_wall), (-half-2*spread/3, back_wall),
+                       (-half-spread/3, low), (-half, low))
         guide = Pos(row, TAIL_END, 0)*extrude(
             Plane.XZ*make_face(outline.edges()), amount=half_width+TAIL_END+.2, dir=(0, -1, 0))
         for side in (-1, 1):
@@ -148,8 +183,10 @@ def round_wallet_access_edges(body, half_width, back_wall, radius=ACCESS_EDGE_RA
     if radius == 0:
         return body
     radius = min(radius, ACCESS_EDGE_RADIUS, (back_wall-BACKING)/2)
-    span = (CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE
-            +GUIDE_SPREAD_RATIO*(back_wall-BACKING))
+    spread = _access_spread(back_wall, rows)
+    if spread < GUIDE_SPREAD_RATIO*(back_wall-BACKING)-1e-6:
+        radius = min(radius, DEEP_ACCESS_EDGE_RADIUS)
+    span = CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE+spread
     edge_bounds = [(edge, edge.bounding_box()) for edge in body.edges()]
     rims = []
     for row in rows:
@@ -256,18 +293,22 @@ def magnets(row, side=-1):
 
 def make_fit_test(wallet_width=58.98, back_wall=2.4):
     """A two-row centre-spine sample and four independent locking trays."""
-    if wallet_width < clip.WIDTH+2 or not 2.2 <= back_wall <= 3:
-        raise ValueError('Fit test needs wallet width >= 39 mm and back wall 2.2..3.0 mm')
+    if not isfinite(back_wall) or wallet_width < clip.WIDTH+2 or back_wall < 2.2:
+        raise ValueError('Fit test needs wallet width >= 39 mm and a finite back wall >= 2.2 mm')
     half = wallet_width/2
     rows, height = FIT_TEST_ROWS, FIT_TEST_HEIGHT
     body = Pos(height/2, 0, 0)*Box(height, wallet_width, back_wall,
                                    align=(Align.CENTER, Align.CENTER, Align.MIN))
-    raised = Pos(height/2, 0, back_wall)*Box(
-        height, clip.WIDTH, PLATE_THICKNESS-back_wall,
-        align=(Align.CENTER, Align.CENTER, Align.MIN))
-    body = body.fuse(raised)-plate_cavities(rows=rows)
-    body -= access_cavities(half, back_wall, rows=rows)
-    body = round_wallet_access_edges(body, half, back_wall, rows=rows)
+    if back_wall < PLATE_THICKNESS:
+        raised = Pos(height/2, 0, back_wall)*Box(
+            height, clip.WIDTH, PLATE_THICKNESS-back_wall,
+            align=(Align.CENTER, Align.CENTER, Align.MIN))
+        body = body.fuse(raised)
+    placement = Pos(0, 0, max(0, back_wall-PLATE_THICKNESS))
+    depth = min(back_wall, PLATE_THICKNESS)
+    body = body-placement*plate_cavities(rows=rows)
+    body -= placement*access_cavities(half, depth, rows=rows)
+    body = placement*round_wallet_access_edges(placement.inverse()*body, half, depth, rows=rows)
     upright = Rot(0, 0, -90)*Rot(0, -90, 0)*body
     upright.label, upright.color = 'PLA - Upright recessed magnet-loading fit test', Color(.43, .61, .75)
     inserts = []
