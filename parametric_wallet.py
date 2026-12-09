@@ -13,8 +13,8 @@ import json
 
 from build123d import (
     Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
-    EllipticalCenterArc, Mesher, Plane, Polygon, Polyline, Pos, Rectangle,
-    RectangleRounded, Rot, Shape, export_step, extrude, fillet, import_step, make_face,
+    EllipticalCenterArc, GeomType, Mesher, Plane, Polygon, Polyline, Pos, Rectangle,
+    RectangleRounded, Rot, Shape, export_step, extrude, fillet, import_step, make_face, offset,
 )
 
 import magnetic_money_clip as hinged
@@ -59,6 +59,9 @@ class WalletParameters:
     catch_length: float = 24.0
     catch_projection: float = 1.0
     catch_face_gap: float = 0.3
+    catch_root_run: float = 8.0
+    catch_root_width: float = 1.6
+    catch_guide_thickness: float = 0.8
     magnet_loading: str = 'side'
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
@@ -99,13 +102,23 @@ class WalletParameters:
             if not .25 <= self.catch_face_gap <= .5:
                 raise ValueError('Use a face relief gap between 0.25 and 0.5 mm')
             if self.width_clearance/2-self.catch_face_gap-.1 < .1-1e-6:
-                raise ValueError('Increase width_clearance or reduce catch_face_gap to keep relief ends outside the card edges')
+                raise ValueError('Increase width_clearance or reduce catch_face_gap to keep the upper relief stems outside the card edges')
             if not 12 <= self.catch_length <= 30:
                 raise ValueError('Catch length must be between 12 and 30 mm')
             if not self.width_clearance/2 < self.catch_projection <= 2:
                 raise ValueError('Catch projection must overlap the card edge and be at most 2 mm')
             if self.catch_base_z+1.2 >= self.catch_ramp_start_z:
                 raise ValueError('Increase catch_length to leave room for the flush retaining lip')
+            if not 6 <= self.catch_root_run <= 12:
+                raise ValueError('Use a diagonal catch-root run between 6 and 12 mm')
+            if not 1.2 <= self.catch_root_width <= 2.4:
+                raise ValueError('Use a diagonal spring width between 1.2 and 2.4 mm')
+            if not .8 <= self.catch_guide_thickness <= self.side_wall-.4:
+                raise ValueError('Keep at least 0.8 mm of inner guide and 0.4 mm of outer root relief')
+            if self.catch_root_top_z+1.5 >= self.height-6:
+                raise ValueError('Increase catch_length to leave room above the diagonal roots')
+            if self.catch_root_end_x < 8 or self.catch_root_outer_end_z <= self.catch_base_z+.5:
+                raise ValueError('The diagonal catch roots need clearance from the centre and base')
         if not 1 <= self.travel_degrees <= 55:
             raise ValueError('travel_degrees must be between 1 and 55 degrees')
         if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
@@ -240,6 +253,22 @@ class WalletParameters:
     @property
     def catch_face_top_x(self):
         return self.outer_width/2-self.corner_radius-1.2
+
+    @property
+    def catch_root_top_z(self):
+        return self.catch_base_z+self.catch_root_run+2
+
+    @property
+    def catch_root_end_x(self):
+        return self.outer_width/2-self.catch_root_run
+
+    @property
+    def catch_root_inner_end_z(self):
+        return self.catch_root_top_z-(self.catch_face_end_x-self.catch_root_end_x)
+
+    @property
+    def catch_root_outer_end_z(self):
+        return self.catch_root_inner_end_z-(self.catch_root_width+self.catch_face_gap)*2**.5
 
     @property
     def catch_roll_radius(self):
@@ -377,23 +406,51 @@ def make_top_catch(p, sign, front_y=None, back_y=None):
     return y_extrude(profile, front_y, back_y-front_y)
 
 
+def catch_relief_paths(p, sign):
+    """Offset, rounded-ended slots leave a 45-degree spring in each face."""
+    stem, end, root = p.catch_face_end_x, p.catch_root_end_x, p.catch_root_top_z
+    turn = 1.5
+    def point(x, z):
+        return (sign*x, z)
+    with BuildLine() as upper:
+        Bezier(point(p.catch_face_top_x, p.height+.4),
+               point(p.catch_face_top_x, p.height-3.7),
+               point(stem, p.height-6), point(stem, root+turn))
+        Bezier(point(stem, root+turn), point(stem, root+turn/3),
+               point(stem-turn/2, root-turn/2), point(stem-turn, root-turn))
+        Polyline(point(stem-turn, root-turn), point(end, p.catch_root_inner_end_z))
+    outer = p.outer_width/2+.4
+    with BuildLine() as lower:
+        Polyline(point(outer, p.catch_root_outer_end_z+outer-end),
+                 point(end, p.catch_root_outer_end_z))
+    return upper, lower
+
+
+def relief_profile(path, gap):
+    edges = offset(path.edges(), amount=gap/2).edges()
+    # STEP drops surfaces extruded from OCC offset curves. Approximate only
+    # those edges; retain the analytic lines and circular slot ends.
+    edges = [edge.to_splines(tolerance=1e-6, nurbs=True)
+             if edge.geom_type == GeomType.OFFSET else edge for edge in edges]
+    return make_face(edges)
+
+
 def make_face_relief(p, sign, front_y, depth):
-    """Curved relief only through a broad face, entirely inside the side wall."""
-    half = p.catch_face_gap/2
-    end, top = p.catch_face_end_x, p.catch_face_top_x
-    points = [(top, p.height+.4), (top, p.height-3.7),
-              (end, p.height-8), (end, p.catch_base_z)]
-    def shifted(delta, reverse=False):
-        values = list(reversed(points)) if reverse else points
-        return [(sign*(x+delta), z) for x, z in values]
-    right, left = shifted(half), shifted(-half)
-    with BuildLine() as outline:
-        Bezier(*right)
-        Polyline(right[-1], left[-1])
-        Bezier(*shifted(-half, True))
-        Polyline(left[0], right[0])
-    cut = y_extrude(make_face(outline.edges()), front_y, depth)
-    return cut.fuse(y_cylinder(sign*end, front_y, p.catch_base_z, half, depth))
+    """Two face slots form diagonal roots with a constant normal clearance."""
+    return Compound([y_extrude(relief_profile(path, p.catch_face_gap), front_y, depth)
+                     for path in catch_relief_paths(p, sign)])
+
+
+def make_outer_root_relief(p, sign):
+    """Relieve the outer wall at the root while keeping a smooth inner liner."""
+    _, path = catch_relief_paths(p, sign)
+    front, back = p.front_wall-.1, p.rear_wall_inner_y+.1
+    cut = y_extrude(relief_profile(path, p.catch_face_gap), front, back-front)
+    keep = p.inner_width/2+p.catch_guide_thickness+min(p.rim_radius, p.catch_face_gap/4)
+    outer = p.outer_width/2+.5
+    mask = Pos(sign*(keep+outer)/2, p.back_outer_y/2, p.height/2)*Box(
+        outer-keep, p.back_outer_y+.2, p.height+1)
+    return cut & mask
 
 
 def add_top_catches(case, p, slot_front=None, slot_back=None):
@@ -462,29 +519,18 @@ def make_case(p):
         faces = [(-.1, p.front_wall+.2), (p.rear_wall_inner_y-.1, p.back_wall+.2)]
         for front, depth in faces:
             for sign in (-1, 1):
-                cut = make_face_relief(p, sign, front, depth)
-                cutters.append(cut)
-                case = case-cut
+                for cut in make_face_relief(p, sign, front, depth).solids():
+                    cutters.append(cut)
+                    case = case-cut
+        for sign in (-1, 1):
+            cut = make_outer_root_relief(p, sign)
+            cutters.append(cut)
+            case = case-cut
     # Separate the central opening rim from the moving corner flanges
     # before applying its small round.
     case = round_case_edges(case, p, cutters)
-    if p.top_catches and p.edge_radius:
-        face_map = {}
-        for face in case.faces():
-            for edge in face.edges():
-                face_map.setdefault(edge, []).append(face)
-        rims = []
-        for edge, neighbors in face_map.items():
-            if len(neighbors) != 2:
-                continue
-            point = edge.position_at(.5)
-            if not any(cut.is_inside(point, tolerance=1e-5) for cut in cutters):
-                continue
-            n1, n2 = (face.normal_at(point) for face in neighbors)
-            if n1.dot(n2) < .99999:
-                rims.append(edge)
-        if rims:
-            case = fillet(rims, min(p.rim_radius, p.catch_face_gap/4))
+    # The offset paths already have round ends. Keep their normal gap
+    # constant; the case perimeter and card-mouth rims are rounded above.
     case.label, case.color = 'PLA - Native parametric wallet case', Color(.43, .61, .75)
     return case
 
@@ -787,6 +833,44 @@ def blend_clip_edges(fixed, cavities, p, face_y):
     return fixed
 
 
+def make_retention_sample(p, case=None):
+    """Keep the real top and spring anchors in the wallet's upright print pose."""
+    if not p.top_catches:
+        raise ValueError('Enable top_catches to make a retention fit sample')
+    case = make_case(p) if case is None else case
+    bottom = p.catch_base_z-2
+    window = Pos(0, p.back_outer_y/2, (bottom+p.height+.2)/2)*Box(
+        p.outer_width+2, p.back_outer_y+.4, p.height+.2-bottom)
+    sample = Pos(0, 0, -bottom)*(case & window)
+    if not sample.is_valid or len(sample.solids()) != 1:
+        raise ValueError('The retention sample must be one connected solid')
+    sample = sample.solids()[0]
+    sample.label, sample.color = 'PLA - Upright diagonal latch test', case.color
+    return sample
+
+
+def export_retention_sample(p, output):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    sample = make_retention_sample(p)
+    export_step(sample, output/'wallet_top_fit_test.step')
+    mesher = Mesher()
+    mesher.add_shape(sample, linear_deflection=.01)
+    mesher.write(output/'wallet_top_fit_test.3mf')
+    mesher.write(output/'wallet_top_fit_test.stl')
+    report = {'mode': 'upright top-retention fit test', 'card_count': p.card_count,
+              'tracker_slot': p.tracker_slot, 'case_width_mm': p.outer_width,
+              'case_depth_mm': p.back_outer_y, 'sample_height_mm': sample.bounding_box().size.Z,
+              'root_angle_degrees': 45, 'root_width_mm': p.catch_root_width,
+              'inner_guide_thickness_mm': p.catch_guide_thickness,
+              'clearance_travel_per_side_mm': p.catch_clearance_travel,
+              'notes': ['Print upright in the intended wallet material.',
+                        'Check insertion, release and repeated flexing before printing a complete wallet.',
+                        'The diagonal roots still cross layer bonds; CAD does not predict fatigue life.']}
+    (output/'wallet_report.json').write_text(json.dumps(report, indent=2)+'\n')
+    return sample, report
+
+
 def export_design(p, clip_style, output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -883,7 +967,7 @@ def export_design(p, clip_style, output):
               'card_lifts_mm': card_lifts(p, p.travel_degrees),
               'neighbor_stagger_mm': (card_lifts(p, p.travel_degrees)[-1]
                                       -card_lifts(p, p.travel_degrees)[0])/(p.card_count-1),
-              'retention': {'type': 'top corners with curved face relief' if p.top_catches else 'none',
+              'retention': {'type': 'top corners with 45-degree face springs' if p.top_catches else 'none',
                             'side_wall_thickness_mm': p.side_wall if p.top_catches else None,
                             'arm_length_mm': p.catch_length if p.top_catches else None,
                             'lip_projection_mm': p.catch_projection if p.top_catches else None,
@@ -892,13 +976,17 @@ def export_design(p, clip_style, output):
                             'continuous_outer_shoulder': p.top_catches,
                             'clearance_travel_per_side_mm': p.catch_clearance_travel if p.top_catches else None,
                             'face_cut_gap_mm': p.catch_face_gap if p.top_catches else None,
+                            'root_angle_degrees': 45 if p.top_catches else None,
+                            'root_run_mm': p.catch_root_run if p.top_catches else None,
+                            'root_width_mm': p.catch_root_width if p.top_catches else None,
+                            'inner_guide_thickness_mm': p.catch_guide_thickness if p.top_catches else None,
                             'side_guides_continuous': True,
                             'shared_tracker_corner_clamps': p.tracker_slot and p.top_catches,
                             'front_alignment_spring': False},
               'parts': [s.label for s in wallet.parts],
               'notes': ['Native build123d geometry; no wallet STL is imported.',
                         'Use slicer-generated support for the projecting thumb button as needed.',
-                        'Keep the curved cuts in the broad faces clear; the whole top corners flex outward.',
+                        'Keep both face reliefs clear; their diagonal roots share the corner bending load.',
                         'The side guides remain continuous. The tracker stays on its own fixed floor.',
                         'The stack can move in depth; actual card thickness and position affect the stagger.',
                         'Slide the button along the arc to raise cards; return it before inserting them.',
@@ -922,24 +1010,32 @@ def main(argv=None):
     parser.add_argument('--tracker-height', type=float,
                         help='Measured tracker height in mm; its seat aligns the top with the lowered cards')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--retention-fit-test', action='store_true',
+                        help='Export only the upright top section to try the diagonal corner springs')
     parser.add_argument('--view', action='store_true')
     parser.add_argument('--view-state', choices=('print', 'stowed', 'raised'), default='print')
     args = parser.parse_args(argv)
     suffix = '_tracker' if args.tracker_slot else ''
     if args.magnet_loading == 'caps' and args.clip != 'none':
         suffix += '_caps'
-    output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{args.clip}{suffix}'
-    _, report = export_design(WalletParameters(card_count=args.cards, card_thickness=args.card_thickness,
-                                              tracker_slot=args.tracker_slot,
-                                              tracker_thickness=args.tracker_thickness,
-                                              tracker_height=args.tracker_height,
-                                              magnet_loading=args.magnet_loading), args.clip, output)
+    p = WalletParameters(card_count=args.cards, card_thickness=args.card_thickness,
+                         tracker_slot=args.tracker_slot, tracker_thickness=args.tracker_thickness,
+                         tracker_height=args.tracker_height, magnet_loading=args.magnet_loading)
+    mode = 'top_fit_test' if args.retention_fit_test else args.clip
+    output = args.output or Path('output/parametric_wallet')/f'{args.cards}_cards_{mode}{suffix}'
+    if args.retention_fit_test:
+        _, report = export_retention_sample(p, output)
+        view_file = output/'wallet_top_fit_test.step'
+    else:
+        _, report = export_design(p, args.clip, output)
+        view_file = output/f'wallet_{args.view_state}.step'
     print(json.dumps(report, indent=2))
     if args.view:
         from cad_viewer import ViewerConnectionError, show_cad
         try:
-            show_cad(import_step(output/f'wallet_{args.view_state}.step'),
-                     names=[f'Native wallet - {args.view_state}'])
+            show_cad(import_step(view_file),
+                     names=['Wallet top-retention test' if args.retention_fit_test
+                            else f'Native wallet - {args.view_state}'])
         except ViewerConnectionError as exc:
             parser.exit(1, f'Exports saved. {exc}\n')
 

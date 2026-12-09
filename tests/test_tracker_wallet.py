@@ -247,16 +247,16 @@ class TrackerGeometryTests(unittest.TestCase):
             p = build.parameters
             for sign in (-1, 1):
                 with self.subTest(cards=n, side=sign):
-                    guide = Pos(sign*(p.inner_width/2+p.side_wall/2),
+                    guide = Pos(sign*(p.inner_width/2+p.catch_guide_thickness/2),
                         (p.tracker_front_y+p.tracker_back_y)/2, p.catch_base_z+8)*Box(
-                            p.side_wall-.2, p.tracker_back_y-p.tracker_front_y-.4, 10)
+                            p.catch_guide_thickness-.2, p.tracker_back_y-p.tracker_front_y-.4, 10)
                     self.assertAlmostEqual(common_volume(build.case, guide), guide.volume, places=5)
                     mouth = Pos(sign*(p.inner_width/2+.15),
                         (p.tracker_front_y+p.tracker_back_y)/2, p.height-1.4)*Box(
                             .1, p.tracker_back_y-p.tracker_front_y-.4, .3)
                     self.assertAlmostEqual(common_volume(build.case, mouth), mouth.volume, places=6)
                     for y in (p.front_wall/2, p.rear_wall_inner_y+p.back_wall/2):
-                        gap = Pos(sign*p.catch_face_end_x, y, p.catch_base_z+.2)*Box(.1, .1, .1)
+                        gap = Pos(sign*p.catch_root_end_x, y, p.catch_root_inner_end_z)*Box(.1, .1, .1)
                         self.assertLess(abs(common_volume(build.case, gap)), 1e-6)
 
     def test_measured_tracker_thickness_changes_only_the_fixed_compartment(self):

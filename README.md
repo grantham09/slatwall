@@ -507,17 +507,19 @@ tracker finger notch. Functional axle and internal floor clearances keep
 their dimensions. The thumb button also has rounded face edges. Set
 `edge_radius=0` to disable the 3D edge rounds.
 
-The **whole top corners flex outward** to release the cards. Curved relief
-cuts pass through the **front and back broad faces**, following the sketch.
-The **inner side walls remain solid and smooth** from below the flexure
-through the retaining lip. Cards slide along a continuous guide; there are
-no side pockets or separate spring edges in that path.
+The **whole top corners flex outward** to release the cards. Two offset
+relief cuts in each **front and back broad face** leave **45-degree spring
+roots** below the corners. The upper cut curves down from the rim and
+turns inward; the lower cut approaches from the outer edge, as in the sketch.
+The defaults use a **24 mm flexing region**, **8 mm diagonal run** and
+**1.6 mm spring width**, measured normal to the diagonal. Each slot keeps
+**0.3 mm normal clearance** and rounded closed ends.
 
-The defaults use **24 mm flexing corners**, retaining the full **2 mm side
-wall**. The face cuts have **0.3 mm clearance** and rounded closed ends.
-Their lower ends sit outside the card outline, and their upper curves
-turn inward on the broad faces. The case keeps its rounded exterior
-outline. Small rounds soften the cut edges.
+The outer side wall is relieved at the lower root, leaving a **continuous
+0.8 mm inner card guide**. The diagonal face arms are intended to carry
+more of the bending load while the thinner guide contains the card edges.
+Cards encounter a smooth, unbroken side surface through the retaining lip.
+The main case perimeter and card-mouth rims remain rounded.
 
 The rounded noses project **1.0 mm from the cavity wall**, overlapping the
 card outline by **0.5 mm per side**. Lower ramps open the corners as cards
@@ -529,22 +531,36 @@ nose. The lower return blends into a tangent ramp with at most 45 degrees
 of inward overhang; the nose still projects **1 mm** into the cavity.
 Stored rounded cards fit without holding the corners spread. Required
 outward travel is **0.6 mm per side** to clear a card with 0.1 mm allowance.
-PLA fatigue, creep and operating
-force still need a physical trial.
+The diagonal roots still cross layer bonds in the upright print. Strength,
+fatigue, creep and operating force need a physical trial with the intended
+filament and print settings; CAD clearance checks do not establish a strength gain.
 
-![Curved cuts on the broad faces release the whole top corners](docs/parametric_wallet_catches.png)
+![Paired face cuts form 45-degree roots below the top corners](docs/parametric_wallet_catches.png)
+
+Gold highlights the spring geometry; the case prints as one piece.
 
 ![Mid-depth section showing uninterrupted card side guides](docs/parametric_wallet_retainer_section.png)
 
 ![Close-up of the continuous shoulder and rounded inward return](docs/parametric_wallet_retainer_profile.png)
 
-`catch_length`, `catch_face_gap` and `catch_projection` adjust this design;
-`side_wall` sets the corner wall thickness. Parameter validation keeps the
-lower relief ends clear of the card edges. `top_catches=False` removes the
-noses and face cuts. With the tracker option, the divider rails stop below
-the face relief so the same top corners can flex. Both compartments share
-these corner clamps; the tracker stays on its independent fixed floor and
-does not move with the lifter.
+`catch_length`, `catch_face_gap`, `catch_projection`, `catch_root_run`,
+`catch_root_width` and `catch_guide_thickness` adjust this design. `side_wall`
+sets the full corner-wall envelope above and below the relieved root.
+Validation reserves room for the diagonal roots, guide and rounded lips.
+`top_catches=False` removes the noses and root reliefs. With the tracker
+option, the divider rails stop below the flexures. Both compartments share
+the corner clamps; the tracker stays on its independent fixed floor.
+
+Try the [upright top-section fit test](models/parametric_wallet_top_fit_test.3mf)
+before a complete wallet. It keeps the actual corner roots and print
+orientation in a **26 mm-high** sample for the default six-card case.
+Check insertion, release and repeated flexing with your cards. Regenerate
+the sample for your capacity or tracker option with:
+
+```sh
+uv run parametric_wallet.py --cards 6 --retention-fit-test
+uv run parametric_wallet.py --cards 6 --tracker-slot --retention-fit-test --view
+```
 
 ![Wallet interior with the back wall hidden](docs/parametric_wallet_inside.png)
 

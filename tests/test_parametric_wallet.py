@@ -169,12 +169,13 @@ class NativeWalletTests(unittest.TestCase):
             for sign in (-1, 1):
                 for y in (p.front_wall/2, p.rear_wall_inner_y+p.back_wall/2):
                     with self.subTest(cards=n, side=sign, face_y=y):
-                        for x, z in ((p.catch_face_end_x, p.catch_base_z+.2),
+                        for x, z in ((p.catch_root_end_x, p.catch_root_inner_end_z),
+                                     (p.catch_root_end_x, p.catch_root_outer_end_z),
                                      (p.catch_face_top_x, p.height-.5)):
                             gap = Pos(sign*x, y, z)*Box(.1, .1, .1)
                             self.assertLess(abs(volume_common(build.case, gap)), 1e-6)
-                        face = Pos(sign*(p.catch_face_end_x-.4), y,
-                                   p.catch_base_z+.2)*Box(.1, .1, .1)
+                        face = Pos(sign*(p.catch_root_end_x-.4), y,
+                                   p.catch_root_inner_end_z)*Box(.1, .1, .1)
                         self.assertAlmostEqual(volume_common(build.case, face), face.volume, places=6)
 
     def test_whole_corners_keep_continuous_side_guides_and_rounded_outer_profiles(self):
@@ -195,12 +196,12 @@ class NativeWalletTests(unittest.TestCase):
                     self.assertAlmostEqual(bounds.max.Z, p.height, places=5)
                     self.assertGreaterEqual(bounds.min.X, -p.outer_width/2-1e-5)
                     self.assertLessEqual(bounds.max.X, p.outer_width/2+1e-5)
-                    # The full side wall spans the flexing region; there is
-                    # no slit or blind pocket in the card's sliding surface.
+                    # The inner liner stays unbroken while the outer wall
+                    # is relieved to transfer load to the diagonal roots.
                     bottom, top = p.catch_base_z+2, p.height-4
-                    guide = Pos(sign*(p.inner_width/2+p.side_wall/2),
+                    guide = Pos(sign*(p.inner_width/2+p.catch_guide_thickness/2),
                         (p.card_front_y+p.card_back_y)/2, (bottom+top)/2)*Box(
-                            p.side_wall-.2, p.card_back_y-p.card_front_y-.2, top-bottom)
+                            p.catch_guide_thickness-.2, p.card_back_y-p.card_front_y-.2, top-bottom)
                     self.assertAlmostEqual(volume_common(case, guide), guide.volume, places=5)
                     mouth = Pos(sign*(p.inner_width/2+.15),
                         (p.card_front_y+p.card_back_y)/2, p.height-1.4)*Box(
@@ -323,7 +324,7 @@ class NativeExportTests(unittest.TestCase):
                 self.assertEqual(report['card_count'], 6)
                 self.assertEqual(report['lifter_card_contact_radius_mm'], 8)
                 self.assertGreater(report['neighbor_stagger_mm'], 0)
-                self.assertEqual(report['retention']['type'], 'top corners with curved face relief')
+                self.assertEqual(report['retention']['type'], 'top corners with 45-degree face springs')
                 self.assertTrue(report['retention']['side_guides_continuous'])
                 self.assertFalse(report['retention']['front_alignment_spring'])
 
