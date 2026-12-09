@@ -765,6 +765,8 @@ def attach_clip(wallet):
     wallet.case = case
     if side:
         wallet.case = case-fixed_location*side_load.access_cavities(p.outer_width/2, p.back_wall)
+        wallet.case = fixed_location*side_load.round_wallet_access_edges(
+            fixed_location.inverse()*wallet.case, p.outer_width/2, p.back_wall, p.edge_radius)
         wallet.case.label, wallet.case.color = case.label, case.color
         wallet.magnet_mounts = [fixed_location, moving_location]
         for plate, location in enumerate(wallet.magnet_mounts):

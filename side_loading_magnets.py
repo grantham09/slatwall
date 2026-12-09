@@ -7,7 +7,7 @@ Snap frames are 2.6 mm thick and require the matching 4.0 mm plates.
 """
 from build123d import (
     Align, Bezier, Box, BuildLine, Color, Compound, Mesher, Plane, Polygon,
-    Polyline, Pos, RectangleRounded, Rot, export_step, extrude, make_face,
+    Polyline, Pos, RectangleRounded, Rot, export_step, extrude, fillet, make_face,
 )
 
 import magnetic_money_clip as clip
@@ -41,6 +41,7 @@ MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
 LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
 GUIDE_SPREAD_RATIO = 1.55  # Horizontal growth stays below the layer rise upright.
+ACCESS_EDGE_RADIUS = .6
 FIT_TEST_ROWS = (12.0, 34.0)
 FIT_TEST_HEIGHT = 48.0
 MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
@@ -135,6 +136,39 @@ def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
         for side in (-1, 1):
             cuts.append(handed(guide, side))
     return Compound(cuts)
+
+
+def round_wallet_access_edges(body, half_width, back_wall, radius=ACCESS_EDGE_RADIUS,
+                              *, rows=clip.MAGNET_ROWS):
+    """Round only the four groove exits at the wallet's outer side planes.
+
+    The body uses clip coordinates. The recessed plate and tray seats are
+    farther inboard and are excluded from the edge selection.
+    """
+    if radius == 0:
+        return body
+    radius = min(radius, ACCESS_EDGE_RADIUS, (back_wall-BACKING)/2)
+    span = (CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE
+            +GUIDE_SPREAD_RATIO*(back_wall-BACKING))
+    edge_bounds = [(edge, edge.bounding_box()) for edge in body.edges()]
+    rims = []
+    for row in rows:
+        for side in (-1, 1):
+            exit_edges = []
+            for edge, bounds in edge_bounds:
+                if (abs(bounds.min.Y-side*half_width) < 1e-5
+                        and abs(bounds.max.Y-side*half_width) < 1e-5
+                        and bounds.min.X >= row-span-1e-5
+                        and bounds.max.X <= row+span+1e-5
+                        and bounds.min.Z >= BACKING-1e-5
+                        and bounds.max.Z <= back_wall+1e-5):
+                    exit_edges.append(edge)
+            if not exit_edges:
+                raise ValueError(f'No wallet loading-rim edges at row {row}, side {side}')
+            rims.extend(exit_edges)
+    rounded = fillet(rims, radius)
+    rounded.label, rounded.color = body.label, body.color
+    return rounded
 
 
 def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1, open_back=None):
@@ -233,6 +267,7 @@ def make_fit_test(wallet_width=58.98, back_wall=2.4):
         align=(Align.CENTER, Align.CENTER, Align.MIN))
     body = body.fuse(raised)-plate_cavities(rows=rows)
     body -= access_cavities(half, back_wall, rows=rows)
+    body = round_wallet_access_edges(body, half, back_wall, rows=rows)
     upright = Rot(0, 0, -90)*Rot(0, -90, 0)*body
     upright.label, upright.color = 'PLA - Upright recessed magnet-loading fit test', Color(.43, .61, .75)
     inserts = []

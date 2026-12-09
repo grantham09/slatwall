@@ -691,6 +691,14 @@ The grooves have symmetric curved shoulders above and below each magnet
 row, with smooth transitions into the 0.8 mm backing and the wallet face.
 The upper curves stay within a 45-degree overhang limit in the upright
 print pose.
+
+The four groove exits have **0.6 mm rounds at the wallet's outside edges**.
+These soften the wallet corners without changing the recessed money-clip
+plate, tray seats or latches. They follow `edge_radius` up to 0.6 mm;
+`edge_radius=0` disables these rounds too.
+
+![Wallet loading exit before and after rounding only the outside corner](docs/wallet_loading_corner_rounding.png)
+
 **Peaked end caps** fill the plate entrances and seat in shallow rebates;
 0.1 mm fit seams remain. Blind finger holds leave a solid wall behind the ports.
 Each two-magnet tray has its own **0.8 mm-thick, 8.5 mm-long latch arm**.

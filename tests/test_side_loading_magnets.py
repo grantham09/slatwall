@@ -6,7 +6,7 @@ from unittest.mock import patch
 from contextlib import redirect_stdout
 from io import StringIO
 
-from build123d import Align, Box, GeomType, Mesher, Plane, Pos, Rot
+from build123d import Align, Box, Compound, GeomType, Mesher, Plane, Pos, Rot
 
 import magnetic_money_clip as clip
 import parametric_wallet as wallet
@@ -129,6 +129,30 @@ class CarrierTests(unittest.TestCase):
                     self.assertLessEqual(abs(tangent.Z), abs(tangent.X)+1e-6)
                 self.assertAlmostEqual(curve.tangent_at(0).Z, 0, places=6)
                 self.assertAlmostEqual(curve.tangent_at(1).Z, 0, places=6)
+
+    def test_wallet_exit_rounds_stay_outside_the_money_clip(self):
+        half = 29.49
+        for wall in (2.2, 2.4, 3.0):
+            before = Pos(load.FIT_TEST_HEIGHT/2, 0, wall/2)*Box(
+                load.FIT_TEST_HEIGHT, 2*half, wall)
+            before -= load.access_cavities(half, wall, rows=load.FIT_TEST_ROWS)
+            rounded = load.round_wallet_access_edges(before, half, wall, rows=load.FIT_TEST_ROWS)
+            self.assertTrue(rounded.is_valid)
+            self.assertEqual(len(rounded.solids()), 1)
+            removed = Compound(before-rounded)
+            self.assertGreater(removed.volume, 1)
+            self.assertAlmostEqual(common_volume(before, rounded), rounded.volume, delta=.001)
+            # All changes fit in the outer 0.6 mm strips. The recessed
+            # plate and its seats are more than 10 mm farther inboard.
+            interior = Pos(load.FIT_TEST_HEIGHT/2, 0, wall/2)*Box(
+                load.FIT_TEST_HEIGHT+2, 2*(half-.6001), wall+2)
+            self.assertLess(common_volume(removed, interior), 1e-6)
+            self.assertAlmostEqual(load.round_wallet_access_edges(
+                before, half, wall, 0, rows=load.FIT_TEST_ROWS).volume, before.volume, places=6)
+            for row, side in product(load.FIT_TEST_ROWS, (-1, 1)):
+                corner = Pos(row, side*(half-.05), load.BACKING-.05)*Box(.04, .04, .04)
+                self.assertAlmostEqual(common_volume(before, corner), corner.volume, places=7)
+                self.assertLess(common_volume(rounded, corner), 1e-8)
 
     def test_every_row_latches_independently_and_keeps_the_edge_rib_solid(self):
         plate = Pos(38, 0, 0)*Box(44, clip.WIDTH, load.PLATE_THICKNESS,
@@ -259,7 +283,9 @@ class SideWalletTests(unittest.TestCase):
                     10, 6, p.back_wall-load.BACKING-.2)
                 self.assertLess(common_volume(build.case, guide), 1e-6)
                 self.assertLess(common_volume(carrier, guide), 1e-6)
-                backing = fixed*Pos(row, 0, 0)*Box(10, p.outer_width-1, load.BACKING,
+                # Leave the outer round outside the full-thickness band;
+                # the card and magnet areas retain the complete backing.
+                backing = fixed*Pos(row, 0, 0)*Box(10, p.outer_width-2, load.BACKING,
                                                        align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common_volume(build.case, backing), backing.volume, places=5)
                 for y in (load.LATCH_START+.8, load.LATCH_START+8):
