@@ -668,8 +668,10 @@ money clips without fixed Cascade dimensions:
 
 - `--clip none`: wallet and card lifter.
 - `--clip hinged`: existing captive-pin money clip, with the fixed plate
-  recessed into the back. The wallet prints upright and the moving clip
-  pieces print flat, as in the original clip.
+  recessed into the back. With side-loading trays, the wallet and closing
+  plate both print upright. The second joint is set to **−90 degrees**;
+  only the short link between the two captive joints stays flat.
+  The legacy `--magnet-loading caps` option keeps its original flat closing plate.
 - `--clip mixed`: existing PLA/TPU 95A clip, with both jaws upright and a
   0.6 mm release gap. Buried TPU anchors and PLA bridges are preserved.
 
@@ -743,14 +745,25 @@ front of each magnet, giving a minimum 0.6 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
 the snap retention and holding strength with the fit sample and actual magnets.
 
-The upright channels have **45-degree roofs**, and the open grooves close
-with slopes. The hinged version's flat closing plate needs roughly
-**12.8 mm bridging** over the main channels and up to **14.2 mm at the port
-seats**: enable bridging and keep supports
-out of the magnet channels. Latch fit, magnet retention and bridge quality
-need a physical print trial. Both clip versions retain their print poses.
+The upright channels and port seats have **45-degree roofs** on both
+plates. The hinged closing plate now stands upright beyond the second
+joint, removing its former **12.8 mm channel and 14.2 mm port-seat bridges**.
+Three closing bearings support its centre and outside corners. The two
+intervening shoulders slope upward below the first loading row, and small
+flat feet grow into the bearings at 45 degrees. The original 1.2 mm captive
+axle, 0.3 mm radial gap and 0.35 mm axial gaps remain.
+The short link stays flat, and the plate can rotate from upright to flat;
+opposite rotations at the two joints keep the clamping faces parallel as
+the clip closes. Preserve the 3MF assembly positions and keep slicer supports
+out of the channels and joints. The 1 mm latch-tool openings still have
+small bridges. Latch fit, magnet retention and hinge freedom need a physical
+print trial.
 The pin-joint envelopes follow the thicker plates while keeping their
 original clearances; the TPU flexure web remains 0.8 mm thick.
+
+![Hinged wallet with an upright closing plate and flat root link](docs/hinged_wallet_upright.png)
+
+![Section through an upright closing-plate channel roof](docs/hinged_clip_upright_channel.png)
 
 Start with the [side-loading fit test](models/side_loading_fit_test.3mf):
 one upright two-row wall sample and four trays, using eight magnets.

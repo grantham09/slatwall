@@ -725,13 +725,15 @@ def attach_clip(wallet):
     if p.height < hinged.TIP_X+thickness+2:
         raise ValueError('Wallet is too short for the money clip')
     if wallet.clip_style == 'hinged':
-        root, closing, fixed = hinged.make_clip(90, magnet_pockets=not side, thickness=thickness)
+        second_angle = -90 if side else 0
+        root, closing, fixed = hinged.make_clip(
+            90, second_angle, magnet_pockets=not side, thickness=thickness, upright_closing=side)
         mount = Pos(0, face_y, 0)*Rot(0, 0, 90)
         fixed = mount*fixed
         fixed_location = (mount*hinged.main_hinge_location(-90, thickness)
                      * Pos(0, 0, 2*thickness)*Rot(180, 0, 0)
                      * hinged.moving_body_location(thickness))
-        moving_location = mount
+        moving_location = mount*hinged.bottom_hinge_location(second_angle, thickness)
         cavities = (fixed_location*side_load.plate_cavities() if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         b = fixed.bounding_box()
@@ -960,9 +962,9 @@ def export_design(p, clip_style, output):
                                  'end_cover_depth_mm': {'fixed': side_load.CHANNEL_DEPTH,
                                                         'closing': side_load.CHANNEL_DEPTH} if wallet.carriers else None,
                                  'upright_channel_roof_degrees': 45 if wallet.carriers else None,
-                                 'flat_jaw_bridge_mm': 2*side_load.CHANNEL_HALF_HEIGHT if wallet.carriers and clip_style == 'hinged' else None,
-                                 'flat_jaw_port_bridge_mm': 2*(side_load.CHANNEL_HALF_HEIGHT+side_load.MOUTH_OVERLAP
-                                                              +side_load.MOUTH_CLEARANCE) if wallet.carriers and clip_style == 'hinged' else None},
+                                 'hinged_second_joint_print_angle_degrees': -90 if wallet.carriers and clip_style == 'hinged' else None,
+                                 'flat_jaw_bridge_mm': 0 if wallet.carriers and clip_style == 'hinged' else None,
+                                 'flat_jaw_port_bridge_mm': 0 if wallet.carriers and clip_style == 'hinged' else None},
               'tracker_slot': {'enabled': p.tracker_slot,
                                'card_thickness_mm': p.tracker_thickness if p.tracker_slot else None,
                                'card_height_mm': p.tracker_card_height if p.tracker_slot else None,

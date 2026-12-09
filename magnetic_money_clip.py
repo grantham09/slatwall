@@ -169,19 +169,20 @@ TWO_KNUCKLES = [
 ]
 
 
-def upright_root_mask(thickness=PLATE_THICKNESS):
-    """Keep only body material supported by the two hinge webs or a slope.
+def upright_root_mask(thickness=PLATE_THICKNESS, *, body_start=BODY_START_X,
+                      knuckles=TWO_KNUCKLES):
+    """Keep only body material supported by hinge webs or a slope.
 
-    The centre gap gets a shallow inverted V, and the two outside corners
-    rise toward the jaw edges. In print orientation these faces slope about
-    42 degrees from vertical, replacing the three horizontal underside ledges.
+    Gaps between bearings get shallow inverted Vs, and unsupported outside
+    corners rise toward the jaw edges. In print orientation these faces slope
+    about 42 degrees from vertical, avoiding horizontal underside ledges.
     """
-    ys = [-WIDTH/2, *(v for interval in TWO_KNUCKLES for v in interval),
-          0, WIDTH/2]
+    ys = [-WIDTH/2, *(v for interval in knuckles for v in interval), WIDTH/2]
+    ys.extend((left[1]+right[0])/2 for left, right in zip(knuckles, knuckles[1:]))
     points = []
-    for y in sorted(ys):
-        distance = min(max(low-y, 0, y-high) for low, high in TWO_KNUCKLES)
-        points.append((BODY_START_X + UPRIGHT_ROOT_RISE*distance, y))
+    for y in sorted(set(ys)):
+        distance = min(max(low-y, 0, y-high) for low, high in knuckles)
+        points.append((body_start + UPRIGHT_ROOT_RISE*distance, y))
     points += [(TIP_X+1, WIDTH/2), (TIP_X+1, -WIDTH/2)]
     return extrude(Polygon(*points, align=None), amount=thickness, dir=(0, 0, 1))
 
@@ -320,14 +321,21 @@ def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True, thickness=PLA
     return round_barrel_ends(jaw, thickness, HINGE_END_RADIUS)
 
 
-def split_bottom_jaw(jaw, thickness=PLATE_THICKNESS):
-    """Two rigid flat pieces joined by a captive hinge ahead of the magnets."""
+def split_bottom_jaw(jaw, thickness=PLATE_THICKNESS, *, upright_closing=False):
+    """Two rigid pieces with a captive hinge ahead of the magnet channels."""
     def portion(low, high):
         return jaw & (Pos((low+high)/2, 0, 4) * Box(high-low, WIDTH+4, 20))
     radius, shoulder = thickness/2, thickness/2+.4
     root = portion(-10, SECOND_PIVOT_X - shoulder)
     closing = portion(SECOND_PIVOT_X + shoulder, TIP_X + 1)
-    for intervals, is_root in ((THREE_KNUCKLES, True), (TWO_KNUCKLES, False)):
+    root_knuckles, closing_knuckles = THREE_KNUCKLES, TWO_KNUCKLES
+    if upright_closing:
+        # Three closing bearings support the outside corners and centre.
+        # The two intervening ramps finish below the first loading port.
+        root_knuckles, closing_knuckles = TWO_KNUCKLES, THREE_KNUCKLES
+        closing &= upright_root_mask(thickness, body_start=SECOND_PIVOT_X+shoulder,
+                                      knuckles=closing_knuckles)
+    for intervals, is_root in ((root_knuckles, True), (closing_knuckles, False)):
         piece = root if is_root else closing
         for low, high in intervals:
             middle, width = (low+high)/2, high-low
@@ -341,6 +349,15 @@ def split_bottom_jaw(jaw, thickness=PLATE_THICKNESS):
             land = Pos(SECOND_PIVOT_X, middle, 0) * Box(
                 2*radius*sqrt(5)/3, width, radius/3,
                 align=(Align.CENTER, Align.CENTER, Align.MIN))
+            if upright_closing and not is_root:
+                # A flat bed contact grows into the barrel at 45 degrees.
+                # Its swept radius stays within the opposing jaw's shoulder.
+                foot, tangent = radius*(sqrt(2)-1), radius/sqrt(2)
+                profile = Polygon((SECOND_PIVOT_X-foot, 0), (SECOND_PIVOT_X+foot, 0),
+                                  (SECOND_PIVOT_X+tangent, radius-tangent),
+                                  (SECOND_PIVOT_X-tangent, radius-tangent), align=None)
+                land = Pos(0, low, 0)*extrude(Plane.XZ*profile, amount=width, dir=(0, 1, 0))
+                land = bottom_hinge_location(90, thickness)*land
             piece = piece.fuse(barrel, web, land)
         pin = Pos(SECOND_PIVOT_X, 0, radius) * Rot(90, 0, 0) * Cylinder(
             (SECOND_AXLE_D if is_root else SECOND_BORE_D)/2,
@@ -382,19 +399,23 @@ def bottom_hinge_location(angle, thickness=PLATE_THICKNESS):
             * Pos(-SECOND_PIVOT_X, 0, -thickness/2))
 
 
-def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True, thickness=PLATE_THICKNESS):
+def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True,
+              thickness=PLATE_THICKNESS, upright_closing=False):
     """Return root link, closing plate, wallet jaw; both joint angles in degrees.
 
-    Print with the wallet upright at 90 degrees and the closing plate flat.
+    By default, print with the wallet upright at 90 degrees and the closing plate flat.
     The second joint lets the closing plate align with the wallet jaw as
     the short root link swings around different money thicknesses. Custom
     thickness adjusts the round barrels and lands together; use matching
     side-loading cavities instead of the standard cap pockets.
+    For upright side loading, use upright_closing=True and bottom_angle=-90;
+    this adds three closing bearings, sloped roots and rotated bed contacts.
     """
     if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
         raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
     root, closing = split_bottom_jaw(make_jaw(THREE_KNUCKLES, captive_axle=True,
-                                            magnet_pockets=magnet_pockets, thickness=thickness), thickness)
+                                            magnet_pockets=magnet_pockets, thickness=thickness),
+                                    thickness, upright_closing=upright_closing)
     closing = add_finger_recesses(closing, thickness)
     closing = bottom_hinge_location(bottom_angle, thickness) * closing
     wallet = make_jaw(TWO_KNUCKLES, magnet_pockets=magnet_pockets, thickness=thickness)
