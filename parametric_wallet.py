@@ -667,7 +667,7 @@ def attach_clip(wallet):
                      * Pos(0, 0, 2*thickness)*Rot(180, 0, 0)
                      * hinged.moving_body_location(thickness))
         moving_location = mount
-        cavities = (fixed_location*side_load.plate_cavities(recessed=True, back_wall=p.back_wall) if side
+        cavities = (fixed_location*side_load.plate_cavities() if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         b = fixed.bounding_box()
         keep = Pos(b.min.X-1, rear, b.min.Z-1)*Box(
@@ -694,7 +694,7 @@ def attach_clip(wallet):
         fixed, moving = mount*parts.fixed, mount*parts.moving
         fixed_location = mount*mixed.plate_location(thickness=thickness)
         moving_location = mount*mixed.plate_location(True, thickness=thickness)
-        cavities = (fixed_location*side_load.plate_cavities(recessed=True, back_wall=p.back_wall) if side
+        cavities = (fixed_location*side_load.plate_cavities() if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
         back, clearance, ramp = rear+.8, .35, .6
@@ -721,22 +721,21 @@ def attach_clip(wallet):
         wallet.case = case-fixed_location*side_load.access_cavities(p.outer_width/2, p.back_wall)
         wallet.case.label, wallet.case.color = case.label, case.color
         wallet.magnet_mounts = [fixed_location, moving_location]
-        for plate, (location, half_width) in enumerate(zip(wallet.magnet_mounts,
-                                                          (p.outer_width/2, hinged.WIDTH/2))):
-            for side in (-1, 1):
-                carrier = side_load.make_plate_insert(half_width, p.back_wall, side=side, open_back=plate == 0)
-                installed = location*Pos(0, 0, side_load.INSTALL_Z)*carrier
-                installed.label = (f'PLA - {"Fixed" if plate == 0 else "Closing"} '
-                                   f'{"left" if side == -1 else "right"} four-magnet insert')
-                wallet.installed_carriers.append(installed)
-                for row in hinged.MAGNET_ROWS:
+        for plate, location in enumerate(wallet.magnet_mounts):
+            for row_index, row in enumerate(hinged.MAGNET_ROWS):
+                for side in (-1, 1):
+                    carrier = side_load.make_carrier(side=side)
+                    installed = location*Pos(row, 0, side_load.INSTALL_Z)*carrier
+                    installed.label = (f'PLA - {"Fixed" if plate == 0 else "Closing"} row {row_index+1} '
+                                       f'{"left" if side == -1 else "right"} two-magnet insert')
+                    wallet.installed_carriers.append(installed)
                     wallet.inspection_magnets.extend(location*m for m in side_load.magnets(row, side))
-                i = len(wallet.carriers)
-                flat = Rot(0, 0, 90)*carrier
-                loose = Pos(p.outer_width/2+3+34*(i % 2)-flat.bounding_box().min.X,
-                            2+43*(i//2)-flat.bounding_box().min.Y, 0)*flat
-                loose.label, loose.color = installed.label, carrier.color
-                wallet.carriers.append(loose)
+                    i = len(wallet.carriers)
+                    flat = Rot(0, 0, 90)*carrier
+                    loose = Pos(p.outer_width/2+3+22*(i % 2)-flat.bounding_box().min.X,
+                                2+21*(i//2)-flat.bounding_box().min.Y, 0)*flat
+                    loose.label, loose.color = installed.label, carrier.color
+                    wallet.carriers.append(loose)
         return
     caps = mixed.make_caps_print_layout()
     offset = max(0, p.outer_width/2+3-caps.bounding_box().min.X)
@@ -835,9 +834,9 @@ def export_design(p, clip_style, output):
               'magnet_loading': {'type': p.magnet_loading if clip_style != 'none' else None,
                                  'magnet_size_mm': [10, 5, 2],
                                  'carrier_count': len(wallet.carriers),
-                                 'magnets_per_carrier': 4 if wallet.carriers else None,
-                                 'inserts_per_plate': 2 if wallet.carriers else None,
-                                 'inserts_per_side': 2 if wallet.carriers else None,
+                                 'magnets_per_carrier': 2 if wallet.carriers else None,
+                                 'inserts_per_plate': 4 if wallet.carriers else None,
+                                 'inserts_per_side': 4 if wallet.carriers else None,
                                  'center_spine_width_mm': side_load.CENTER_SPINE_WIDTH if wallet.carriers else None,
                                  'magnet_centres_across_width_mm': list(side_load.MAGNET_Y) if wallet.carriers else None,
                                  'backing_mm': side_load.BACKING if wallet.carriers else None,
@@ -849,9 +848,9 @@ def export_design(p, clip_style, output):
                                  'minimum_magnet_to_money_face_mm': round(side_load.FACE_SKIN+side_load.CARRIER_THICKNESS
                                                                         -side_load.CATCH_UNDERSIDE, 2) if wallet.carriers else None,
                                  'carrier_reaches_wallet_edge': False if wallet.carriers else None,
-                                 'fixed_connector_base_mm': side_load.connector_base(p.back_wall, True) if wallet.carriers else None,
+                                 'independent_tray_latches': True if wallet.carriers else None,
                                  'wallet_guides': 'open symmetric curved scallops' if wallet.carriers else None,
-                                 'access': 'both side edges; one linked two-row insert per side per plate' if wallet.carriers else None,
+                                 'access': 'both side edges; one independent tray per row and side on each plate' if wallet.carriers else None,
                                  'entrance_covers': 'solid overlapping caps in recessed seats' if wallet.carriers else None,
                                  'end_cover_depth_mm': {'fixed': side_load.CHANNEL_DEPTH,
                                                         'closing': side_load.CHANNEL_DEPTH} if wallet.carriers else None,

@@ -23,7 +23,7 @@ def common_volume(a, b):
 class CarrierTests(unittest.TestCase):
     def test_fit_sample_uses_the_same_loading_path_and_prints_on_the_bed(self):
         body, *inserts = load.make_fit_test()
-        self.assertEqual(len(inserts), 2)
+        self.assertEqual(len(inserts), 4)
         for shape in (body, *inserts):
             self.assertTrue(shape.is_valid)
             self.assertEqual(len(shape.solids()), 1)
@@ -32,10 +32,10 @@ class CarrierTests(unittest.TestCase):
             mesh.add_shape(shape, linear_deflection=.01)
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
         rotation = Rot(0, 0, -90)*Rot(0, -90, 0)
-        for side in (-1, 1):
-            frame = load.make_plate_insert(29.49, tooth=False, side=side, rows=load.FIT_TEST_ROWS)
+        for row, side in product(load.FIT_TEST_ROWS, (-1, 1)):
+            frame = load.make_carrier(tooth=False, side=side)
             for distance in (0, .5, 10, 30, 60.98):
-                self.assertLess(common_volume(body, rotation*Pos(0, side*distance, load.INSTALL_Z)*frame), 1e-6)
+                self.assertLess(common_volume(body, rotation*Pos(row, side*distance, load.INSTALL_Z)*frame), 1e-6)
 
     def test_cli_keeps_the_previous_caps_as_an_explicit_option(self):
         with patch.object(wallet, 'export_design', return_value=(None, {})) as export, redirect_stdout(StringIO()):
@@ -130,23 +130,17 @@ class CarrierTests(unittest.TestCase):
                 self.assertAlmostEqual(curve.tangent_at(0).Z, 0, places=6)
                 self.assertAlmostEqual(curve.tangent_at(1).Z, 0, places=6)
 
-    def test_recessed_connector_has_sloped_feet_and_a_short_bridge(self):
-        a, b = clip.MAGNET_ROWS
-        left = a+load.CHANNEL_HALF_HEIGHT+load.MOUTH_OVERLAP
-        right = b-load.CHANNEL_HALF_HEIGHT-load.MOUTH_OVERLAP
-        for wall in (2.2, 2.4, 3.0):
-            tray = load.make_plate_insert(29.49, wall, open_back=True)
-            base = load.connector_base(wall, True)
-            self.assertAlmostEqual(right-left-2*base, 3.2, places=6)
-            self.assertGreaterEqual(base+load.INSTALL_Z-wall, .1-1e-6)
-            for z in (.4, 1.0, 1.6, 2.2):
-                for x, direction in ((left+z, -1), (right-z, 1)):
-                    plastic = Pos(x+direction*.025, load.TAIL_END+.4, z)*Box(.01, .1, .01)
-                    air = Pos(x-direction*.025, load.TAIL_END+.4, z)*Box(.01, .1, .01)
-                    self.assertAlmostEqual(common_volume(tray, plastic), plastic.volume, places=7)
-                    self.assertLess(common_volume(tray, air), 1e-8)
-            bridge = Pos((a+b)/2, load.TAIL_END+.4, base+.1)*Box(3, .1, .1)
-            self.assertAlmostEqual(common_volume(tray, bridge), bridge.volume, places=6)
+    def test_every_row_latches_independently_and_keeps_the_edge_rib_solid(self):
+        plate = Pos(38, 0, 0)*Box(44, clip.WIDTH, load.PLATE_THICKNESS,
+            align=(Align.CENTER, Align.CENTER, Align.MIN))
+        plate -= load.plate_cavities()
+        rib = Pos(38, 0, load.PLATE_THICKNESS/2)*Box(2, clip.WIDTH-.2, load.PLATE_THICKNESS-.02)
+        self.assertAlmostEqual(common_volume(plate, rib), rib.volume, places=5)
+        for row, side in product(clip.MAGNET_ROWS, (-1, 1)):
+            tray = Pos(row, 0, load.INSTALL_Z)*load.make_carrier(side=side)
+            self.assertLess(common_volume(plate, tray), 1e-6)
+            self.assertGreater(common_volume(plate, Pos(0, side*.5, 0)*tray), .01)
+            self.assertGreater(common_volume(tray, load.release_opening(row, side)), .01)
 
     def test_recessed_insert_closes_the_peaked_plate_entrance(self):
         # Check the inner plate mouth separately from the sloping wallet rim.
@@ -163,19 +157,19 @@ class CarrierTests(unittest.TestCase):
                 covered = load.handed(opening, side)
                 self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
 
-    def test_only_the_latched_row_has_spring_reliefs(self):
-        for half_width, side in product((18.5, 29.49), (-1, 1)):
-            insert = load.make_plate_insert(half_width, side=side, open_back=half_width > 18.5)
-            for i, row in enumerate(clip.MAGNET_ROWS):
-                slit = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
-                                       load.LATCH_START+1.2, 1.3)*Box(.08, .2, 2.4), side)
-                cross = load.handed(Pos(row-load.CARRIER_HEIGHT/2+.4,
-                                        load.LATCH_START+.8, 1.3)*Box(.1, .1, 2.4), side)
-                for relief in (slit, cross):
-                    self.assertAlmostEqual(common_volume(insert, relief),
-                                           0 if i == 0 else relief.volume, places=6)
+    def test_each_tray_has_spring_reliefs_and_stops_at_the_clip_edge(self):
+        for row, side in product(clip.MAGNET_ROWS, (-1, 1)):
+            insert = Pos(row, 0, 0)*load.make_carrier(side=side)
+            slit = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
+                                   load.LATCH_START+1.2, 1.3)*Box(.08, .2, 2.4), side)
+            cross = load.handed(Pos(row-load.CARRIER_HEIGHT/2+.4,
+                                    load.LATCH_START+.8, 1.3)*Box(.1, .1, 2.4), side)
+            for relief in (slit, cross):
+                self.assertLess(common_volume(insert, relief), 1e-8)
             outside = load.handed(Pos(38, -clip.WIDTH/2-5, 1.6)*Box(40, 9.8, 3.2), side)
             self.assertLess(common_volume(insert, outside), 1e-6)
+            link = load.handed(Pos(38, load.TAIL_END+.4, 1.4)*Box(2, .4, 2.8), side)
+            self.assertLess(common_volume(insert, link), 1e-6)
 
     def test_buried_latch_can_flex_with_the_magnets_loaded(self):
         half = load.CARRIER_HEIGHT/2
@@ -220,8 +214,8 @@ class SideWalletTests(unittest.TestCase):
     def test_print_parts_are_separate_and_inspection_inserts_fit(self):
         for build in self.builds:
             with self.subTest(cards=build.parameters.card_count, clip=build.clip_style):
-                self.assertEqual(len(build.parts), 8)
-                self.assertEqual(len(build.carriers), 4)
+                self.assertEqual(len(build.parts), 12)
+                self.assertEqual(len(build.carriers), 8)
                 self.assertEqual(len(build.caps), 0)
                 self.assertEqual(len(build.inspection_magnets), 16)
                 for shape in build.parts:
@@ -240,28 +234,27 @@ class SideWalletTests(unittest.TestCase):
         for build in self.builds:
             p = build.parameters
             moving_body = build.extras[1 if build.clip_style == 'hinged' else 0]
-            for plate, side in product(range(2), (-1, 1)):
+            for plate, side, row in product(range(2), (-1, 1), clip.MAGNET_ROWS):
                 mount = build.magnet_mounts[plate]
                 half = (p.outer_width/2, clip.WIDTH/2)[plate]
                 body = (build.case, moving_body)[plate]
-                frame = load.make_plate_insert(half, p.back_wall, tooth=False, side=side, open_back=plate == 0)
-                latched = load.make_plate_insert(half, p.back_wall, side=side, open_back=plate == 0)
-                with self.subTest(cards=p.card_count, plate=plate, side=side):
+                frame = load.make_carrier(tooth=False, side=side)
+                latched = load.make_carrier(side=side)
+                with self.subTest(cards=p.card_count, plate=plate, side=side, row=row):
                     for distance in (0, .5, 2, 12, 2*half+2):
-                        position = mount*Pos(0, side*distance, load.INSTALL_Z)
+                        position = mount*Pos(row, side*distance, load.INSTALL_Z)
                         self.assertLess(common_volume(body, position*frame), 1e-6)
-                        for row in clip.MAGNET_ROWS:
-                            for magnet in load.magnets(row, side):
-                                self.assertLess(common_volume(body, mount*Pos(0, side*distance, 0)*magnet), 1e-6)
-                    self.assertGreater(common_volume(body, mount*Pos(0, side, load.INSTALL_Z)*latched), .01)
-                    self.assertLess(common_volume(body, mount*Pos(0, 0, load.INSTALL_Z)*latched), 1e-6)
-                    self.assertGreater(common_volume(body, mount*Pos(0, -side*.5, load.INSTALL_Z)*frame), .1)
+                        for magnet in load.magnets(row, side):
+                            self.assertLess(common_volume(body, mount*Pos(0, side*distance, 0)*magnet), 1e-6)
+                    self.assertGreater(common_volume(body, mount*Pos(row, side, load.INSTALL_Z)*latched), .01)
+                    self.assertLess(common_volume(body, mount*Pos(row, 0, load.INSTALL_Z)*latched), 1e-6)
+                    self.assertGreater(common_volume(body, mount*Pos(row, -side*.5, load.INSTALL_Z)*frame), .1)
 
     def test_open_guides_leave_the_backing_and_card_chambers_sealed(self):
         for build in self.builds:
             p = build.parameters
             fixed = build.magnet_mounts[0]
-            for (side, carrier), row in product(zip((-1, 1), build.installed_carriers[:2]), clip.MAGNET_ROWS):
+            for (row, side), carrier in zip(product(clip.MAGNET_ROWS, (-1, 1)), build.installed_carriers[:4]):
                 guide = fixed*Pos(row, side*(p.outer_width/2-5), (load.BACKING+p.back_wall)/2)*Box(
                     10, 6, p.back_wall-load.BACKING-.2)
                 self.assertLess(common_volume(build.case, guide), 1e-6)

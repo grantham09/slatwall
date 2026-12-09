@@ -652,10 +652,9 @@ money clips without fixed Cascade dimensions:
 - `--clip mixed`: existing PLA/TPU 95A clip, with both jaws upright and a
   0.6 mm release gap. Buried TPU anchors and PLA bridges are preserved.
 
-Both clip options use **four side-loading inserts total**, each holding four
-10 × 5 × 2 mm magnets in a two-by-two array. Each plate has a left and right
-insert, so two inserts load from each side of the complete clip. The two
-rows are linked only at their outside entrance caps.
+Both clip options use **eight independent side-loading trays**, each holding
+two 10 × 5 × 2 mm magnets. Each plate has four trays: one for each row and
+side. There are still **16 magnets total**, in the same positions.
 The 0.4 mm money-facing skin is part of the plate;
 there are no separate face caps. Their fixed plate edges blend into the case,
 with 0.8 mm backing behind the magnet chambers. Mounting locations derive
@@ -678,19 +677,18 @@ The upper curves stay within a 45-degree overhang limit in the upright
 print pose.
 **Peaked end caps** fill the plate entrances and seat in shallow rebates;
 0.1 mm fit seams remain. Blind finger holds leave a solid wall behind the ports.
-Each four-magnet insert has one **0.8 mm-thick, 8.5 mm-long latch arm**.
+Each two-magnet tray has its own **0.8 mm-thick, 8.5 mm-long latch arm**.
 Both recessed and closing inserts latch **inside the money-clip plate**.
-The plate skin conceals the flex reliefs. The other row has no latch reliefs.
+The plate skin conceals every tray's flex reliefs.
 Open the clip and release each latch through its **1 × 1 mm tool opening**
 on the money-facing surface,
 then pull the insert out. Inserts print flat beside the wallet in PLA,
 including in the mixed-filament version.
 
-The recessed tray's two rows have an **arched connector** at the clip edge,
-so it slides above the wallet wall between the grooves. Its upper surface
-is flush with the money-facing plate. The 45-degree feet leave only a
-**3.2 mm printed bridge**, with a 0.8 mm-thick web and a rounded outer edge.
-It clears wallet walls from 2.2 to 3.0 mm thick.
+The trays print separately and flat on the bed, without connecting bridges.
+The connector seats have been removed from both plates, restoring solid
+material between the rows all the way to the plate edges. Each tray can be
+loaded, latched and replaced independently.
 
 The row frames are **12.4 mm tall**, giving the internal latch enough room
 to flex 0.25 mm with at least 0.15 mm clearance from a loaded magnet.
@@ -709,8 +707,8 @@ Press magnets in from the carrier's upper face before sliding it into place.
 [Section through the sloped upper catch](docs/side_loading_catch_profile.png)
 
 The carriers need **2.8 mm-deep channels**, making the side-loading plates
-**4.0 mm thick** instead of 3.4 mm. The end caps on both plates are 2.8 mm deep;
-the fixed tray's raised connector reaches 3.2 mm above its print bed.
+**4.0 mm thick** instead of 3.4 mm. The end caps on both plates are 2.8 mm deep,
+which is also the maximum print height of each flat tray.
 The catches add about 0.2 mm of plastic in
 front of each magnet, giving a minimum 0.6 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
@@ -726,8 +724,8 @@ The pin-joint envelopes follow the thicker plates while keeping their
 original clearances; the TPU flexure web remains 0.8 mm thick.
 
 Start with the [side-loading fit test](models/side_loading_fit_test.3mf):
-one upright two-row wall sample and two opposed inserts, using eight magnets.
-It includes the centre spine, open scallops, raised links, latches and port
+one upright two-row wall sample and four trays, using eight magnets.
+It includes the centre spine, open scallops, independent latches and port
 covers. To regenerate it for a different wallet width or back-wall thickness:
 
 ```sh
@@ -736,7 +734,7 @@ uv run side_loading_magnets.py --wallet-width 58.98 --back-wall 2.4
 
 ![Two-row wall sample and its opposed inserts](docs/side_loading_fit_test.png)
 
-Match each magnet's polarity to its opposing mate, then press all four
+Match each magnet's polarity to its opposing mate, then press both
 magnets past the small catches until they sit on the corner stops. They
 stay captured while handling the tray. Slide the preloaded carrier through
 the outside-edge groove until its latch seats; the same loading process
@@ -750,7 +748,7 @@ and imported Cascade-wallet scripts retain their original cap design.
 
 ![Short seated inserts leave the curved wallet grooves open](docs/side_loading_closed.png)
 
-![Short recessed insert with a raised connector and internal latch](docs/side_loading_peaked_entry.png)
+![One independent two-magnet tray with its internal latch](docs/side_loading_peaked_entry.png)
 
 ![Cutaway showing the centre spine and opposed inserts](docs/side_loading_wallet.png)
 
@@ -779,8 +777,8 @@ Exports go to `output/parametric_wallet/<count>_cards_<clip>/`. They include
 `wallet_report.json`. Import the printing 3MF as one assembly and preserve
 its part positions. Assign the one named
 TPU flexure to TPU 95A in the mixed version; everything else is PLA.
-The two clip versions each contain **eight printed parts**, including four
-carriers. The stowed and raised inspection STEP files show the installed
+The two clip versions each contain **twelve printed parts**, including eight
+trays. The stowed and raised inspection STEP files show the installed
 carriers and sixteen magnet proxies; those magnets are excluded from printing.
 
 With `--tracker-slot`, default export directory names end in `_tracker`

@@ -263,9 +263,9 @@ class NativeWalletTests(unittest.TestCase):
         for (n, style), build in self.clips.items():
             with self.subTest(cards=n, clip=style):
                 p = build.parameters
-                self.assertEqual(len(build.parts), 8)
+                self.assertEqual(len(build.parts), 12)
                 self.assertEqual(len(build.caps), 0)
-                self.assertEqual(len(build.carriers), 4)
+                self.assertEqual(len(build.carriers), 8)
                 self.assertEqual(sum(s.label.startswith('TPU') for s in build.parts), int(style == 'mixed'))
                 for shape in build.parts:
                     self.assertTrue(shape.is_valid)

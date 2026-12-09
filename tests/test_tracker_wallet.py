@@ -187,7 +187,7 @@ class TrackerGeometryTests(unittest.TestCase):
                 mesher = Mesher()
                 mesher.add_shape(build.case, linear_deflection=.01)
                 self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
-                self.assertEqual(len(build.parts), 2 if build.clip_style == 'none' else 8)
+                self.assertEqual(len(build.parts), 2 if build.clip_style == 'none' else 12)
                 tracker = wallet.make_tracker_card(p)
                 for shape in build.parts:
                     self.assertLess(abs(common_volume(shape, tracker)), 1e-6)
