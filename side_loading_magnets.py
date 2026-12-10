@@ -42,6 +42,16 @@ MOUTH_OVERLAP = .6
 MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
 LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
+LATCH_TOOTH_FLAT = .8
+RELEASE_PAD_RISE = .4  # A supported 45-degree chamfer converts a face push into latch flex.
+RELEASE_TRAVEL = .3  # Clears the 0.25 mm engagement with 0.05 mm allowance.
+RELEASE_WELL_WIDTH = 2.4
+RELEASE_WELL_HEIGHT = 1.9
+RELEASE_ROOF_BRIDGE = 1.0
+RELEASE_MAGNET_WEB = .8
+RELEASE_WELL_FLOOR = BACKING+.6
+RELEASE_TOOL_WIDTH = 1.5
+RELEASE_TOOL_THICKNESS = .4
 GUIDE_SPREAD_RATIO = 1.55  # Horizontal growth stays below the layer rise upright.
 GUIDE_MIN_WEB = .8
 ACCESS_EDGE_RADIUS = .6
@@ -100,9 +110,22 @@ def mouth_seat(row, half_width, *, open_back=False, back_wall=2.4, side=-1):
 
 
 def release_opening(row, side=-1):
-    """Small tool access above the latch; it lies outside the magnet windows."""
-    cut = Pos(row-CARRIER_HEIGHT/2+.1, LATCH_START+2.1, BACKING+CHANNEL_DEPTH-.3)*Box(
-        1.0, 1.0, FACE_SKIN+.6, align=(Align.MIN, Align.MIN, Align.MIN))
+    """Recessed blade well reaches the tooth's sloped release pad.
+
+    Its shoulders close at 45 degrees in the upright plate; the final
+    bridge is only 1 mm. Keep a 0.8 mm ligament to the magnet window and
+    retain the lower channel wall so the tooth stays depressed as it exits.
+    """
+    inner = -WINDOW_SIZE[0]/2-RELEASE_MAGNET_WEB
+    outer = inner-RELEASE_WELL_HEIGHT
+    half, bridge = RELEASE_WELL_WIDTH/2, RELEASE_ROOF_BRIDGE/2
+    shoulder = inner-(half-bridge)
+    centre = LATCH_START+2.5
+    profile = Polygon((outer, centre-half), (shoulder, centre-half),
+                      (inner, centre-bridge), (inner, centre+bridge),
+                      (shoulder, centre+half), (outer, centre+half), align=None)
+    cut = Pos(row, 0, RELEASE_WELL_FLOOR)*extrude(
+        profile, amount=PLATE_THICKNESS-RELEASE_WELL_FLOOR+.3)
     return handed(cut, side)
 
 
@@ -265,10 +288,18 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
         frame -= Pos(-half-.8, LATCH_START+.6, -.1)*Box(
             LATCH_BEAM+1.2, .4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
         bead = extrude(Polygon((-half+.2, LATCH_START+2), (-half-LATCH_REACH, LATCH_START+2),
-                               (-half-LATCH_REACH, LATCH_START+2.15), (-half, LATCH_START+3.6),
+                               (-half-LATCH_REACH, LATCH_START+2+LATCH_TOOTH_FLAT), (-half, LATCH_START+3.6),
                                (-half+.2, LATCH_START+3.6), align=None),
                        amount=CARRIER_THICKNESS, dir=(0, 0, 1))
         frame = frame.fuse(bead)
+        # Chamfer only the protruding tooth. The 0.8 mm spring beam retains
+        # its full height, and the square lower tooth still locks positively.
+        outer = -half-LATCH_REACH
+        pad_cut = depth_prism([(outer-.2, CARRIER_THICKNESS-RELEASE_PAD_RISE-.2),
+                               (outer+RELEASE_PAD_RISE+.2, CARRIER_THICKNESS+.2),
+                               (outer-.2, CARRIER_THICKNESS+.2)],
+                              LATCH_START+1.8, LATCH_START+3.8)
+        frame -= pad_cut
     # A blind finger hold leaves a solid wall behind the whole loading port.
     frame -= Pos(-1.5, start-.1, .4)*Box(
         3, .4, .6, align=(Align.MIN, Align.MIN, Align.MIN))

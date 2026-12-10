@@ -758,19 +758,44 @@ at least **0.8 mm between the rows** rather than merging the two openings.
 0.1 mm fit seams remain. Blind finger holds leave a solid wall behind the ports.
 Each two-magnet tray has its own **0.8 mm-thick, 8.5 mm-long latch arm**.
 Both recessed and closing inserts latch **inside the money-clip plate**.
-The plate skin conceals every tray's flex reliefs.
-Open the clip and release each latch through its **1 × 1 mm tool opening**
-on the money-facing surface,
-then pull the insert out. Inserts print flat beside the wallet in PLA,
-including in the mixed-filament version.
+The plate skin conceals every tray's flex reliefs. Each latch now has a
+**recessed 1.9 × 2.4 mm release well** on the money-facing surface and a
+**45-degree press pad** on its tooth. A face push on the pad cams the latch
+inward, rather than pressing on the flat top of the spring. The pad sits
+nominally 0.6 mm below the money face. No tabs or handles project beyond
+the installed plate or tray end cap.
+
+To remove a tray:
+
+1. Open the clip and place a small flathead screwdriver or thin metal blade
+   on the sloped pad in its release well. A **1.5 mm-wide, 0.4 mm-thick**
+   precision blade fits the modeled tool path.
+2. Press into the plate while using the existing blind end-cap groove to
+   start the tray outward by about **0.5–1 mm**. A fingernail or a second
+   thin blade can grip that groove.
+3. Remove the release tool and continue sliding the tray out through the
+   side groove. The channel wall keeps the tooth inward after it clears
+   the latch pocket. Slide it back in until it snaps into place.
+
+Use the updated plate wells and chamfered trays together for the face-push
+release. The tray outline, magnet positions and flush end caps retain their
+dimensions. Inserts still print flat beside the wallet in PLA, including
+in the mixed-filament version. The spring beam retains its full **0.8 ×
+2.6 mm** section; the square lower **2.2 mm** of the tooth still locks in
+the pocket. The backing remains sealed, and the well keeps **0.8 mm** to
+the magnet window.
+
+![Recessed tool well and the press-to-release tray latch](docs/magnet_tray_release.png)
 
 The trays print separately and flat on the bed, without connecting bridges.
 The connector seats have been removed from both plates, restoring solid
 material between the rows all the way to the plate edges. Each tray can be
 loaded, latched and replaced independently.
 
-The row frames are **12.4 mm tall**, giving the internal latch enough room
-to flex 0.25 mm with at least 0.15 mm clearance from a loaded magnet.
+The row frames are **12.4 mm tall**. Nominal tooth engagement is 0.25 mm;
+the modeled release travel is **0.30 mm**, leaving **0.10 mm** to a nominal
+loaded magnet. Check release and repeated insertion with the fit sample
+and your actual printer and magnets before printing a complete wallet.
 
 The carrier frame is **2.6 mm thick**. Each magnet seats on **0.2 mm corner
 stops**, then clicks beneath two opposed flexible catches with curved
@@ -803,9 +828,9 @@ axle, 0.3 mm radial gap and 0.35 mm axial gaps remain.
 The short link stays flat, and the plate can rotate from upright to flat;
 opposite rotations at the two joints keep the clamping faces parallel as
 the clip closes. Preserve the 3MF assembly positions and keep slicer supports
-out of the channels and joints. The 1 mm latch-tool openings still have
-small bridges. Latch fit, magnet retention and hinge freedom need a physical
-print trial.
+out of the channels and joints. The release wells close with 45-degree
+shoulders and only a **1 mm final roof bridge**. Latch fit, magnet retention
+and hinge freedom need a physical print trial.
 The pin-joint envelopes follow the thicker plates while keeping their
 original clearances; the TPU flexure web remains 0.8 mm thick.
 
