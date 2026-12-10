@@ -185,9 +185,10 @@ class TrackerDividerTests(unittest.TestCase):
                     for z in (p.tracker_rail_top_z+.4, p.catch_base_z+6):
                         air = Pos(x, middle, z)*Box(p.tracker_rail_width-.4, p.tracker_divider-.4, .2)
                         self.assertLess(abs(common_volume(case, air)), 1e-6)
-                    # The retaining nose itself stays continuous across both pockets.
+                    # Probe inside the rounded retaining nose, above its
+                    # tangent lower return, across both card pockets.
                     nose = Pos(sign*(p.inner_width/2-p.catch_projection+.25),
-                               middle, p.height-1.7)*Box(.1, .2, .1)
+                               middle, p.height-1.2)*Box(.1, .2, .1)
                     self.assertAlmostEqual(common_volume(case, nose), nose.volume, places=6)
 
     def test_tracker_floor_fit_and_print_mesh_survive_the_open_divider(self):
@@ -322,7 +323,7 @@ class TrackerExportTests(unittest.TestCase):
             ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
             meshes = [o for o in root.findall('m:resources/m:object', ns)
                       if o.find('m:mesh', ns) is not None]
-            self.assertEqual(len(meshes), 8)
+            self.assertEqual(len(meshes), 12)
             self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes), 1)
             self.assertFalse(any('Inspection only' in o.get('name', '') for o in meshes))
             self.assertTrue(trimesh.load_mesh(output/'wallet_pla.stl').is_watertight)

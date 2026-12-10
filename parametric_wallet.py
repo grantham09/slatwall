@@ -11,6 +11,8 @@ from math import atan2, ceil, cos, degrees, floor, isfinite, radians, sin, sqrt
 from pathlib import Path
 import json
 
+import numpy as np
+
 from build123d import (
     Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
     EllipticalCenterArc, GeomType, Mesher, Plane, Polygon, Polyline, Pos, Rectangle,
@@ -20,6 +22,9 @@ from build123d import (
 import magnetic_money_clip as hinged
 import mixed_filament_money_clip as mixed
 import side_loading_magnets as side_load
+
+
+CAM_PROFILE_TOLERANCE = .001  # Maximum chord deviation from the quadratic, in mm.
 
 
 @dataclass(frozen=True)
@@ -47,10 +52,10 @@ class WalletParameters:
     travel_degrees: float = 55.0
     longest_toe_x: float = -26.5
     shortest_toe_x: float = -4.1
-    lifter_end_radius: float = 8.0
-    lifter_flat_fraction: float = 0.20
-    button_x: float = -0.8
-    button_z: float = 5.0
+    lifter_crest_x: float | None = None  # None centres the cam crest above the pivot.
+    lifter_crest_spread: float = 1.0  # Total X separation sets initial rise across the stack.
+    button_x: float = 0.0
+    button_z: float = 3.2  # Keep a 0.8 mm stem surround and room to round the slot rim.
     button_width: float = 8.0
     button_height: float = 5.0
     button_thickness: float = 1.2
@@ -126,12 +131,15 @@ class WalletParameters:
             raise ValueError('travel_degrees must be between 1 and 55 degrees')
         if self.longest_toe_x >= self.shortest_toe_x or self.shortest_toe_x >= self.pivot_x:
             raise ValueError('Toe positions must run from the longest lever to the shortest, before the pivot')
-        if not 0 < self.lifter_end_radius <= self.card_rest_z:
-            raise ValueError('lifter_end_radius must be positive and at most card_rest_z')
-        if self.shortest_toe_x+self.lifter_end_radius >= self.pivot_x:
-            raise ValueError('The shortest rounded lifting end must finish before the pivot')
-        if not 0 < self.lifter_flat_fraction < 1:
-            raise ValueError('lifter_flat_fraction must be between 0 and 1')
+        if (not isfinite(self.cam_crest_x)
+                or not self.shortest_toe_x < self.cam_crest_x <= self.pivot_x):
+            raise ValueError('The cam crest must be after the shortest toe and at or before the pivot')
+        if not isfinite(self.lifter_crest_spread) or not .8 <= self.lifter_crest_spread <= 4:
+            raise ValueError('Use a cam crest spread between 0.8 and 4 mm')
+        if self.crest_x(self.card_count-1) <= self.longest_toe_x:
+            raise ValueError('The rear cam crest must finish after its toe')
+        if not isfinite(self.card_rest_z) or self.card_rest_z <= self.pivot_z+self.pin_diameter/2+self.radial_clearance+.8:
+            raise ValueError('card_rest_z must leave at least 0.8 mm above the pivot bore')
         if any(not isfinite(value) or value <= 0 for value in
                (self.front_wall, self.back_wall, self.side_wall, self.floor_thickness)):
             raise ValueError('Wall and floor dimensions must be positive finite values')
@@ -204,15 +212,25 @@ class WalletParameters:
 
     @property
     def lifter_sweep_top_z(self):
-        """Highest bearing point over the complete allowed rotation."""
-        radius = self.lifter_end_radius
-        arm = self.pivot_x-self.longest_toe_x-radius
-        rise = self.card_rest_z-radius-self.pivot_z
+        """Highest cam contact, including peaks before the travel endpoint.
+
+        At a stationary support height the cam radius is normal to its
+        tangent. The squared radius of the quadratic profile has a cubic
+        derivative, so check its real roots as well as the travel endpoints.
+        """
+        span = self.crest_x(self.card_count-1)-self.longest_toe_x
+        arm = self.pivot_x-self.crest_x(self.card_count-1)
+        rise = self.card_rest_z-self.pivot_z
         angles = [0, self.travel_degrees]
-        peak = degrees(atan2(arm, rise))
-        if 0 < peak < self.travel_degrees:
-            angles.append(peak)
-        return self.pivot_z+radius+max(arm*sin(radians(a))+rise*cos(radians(a)) for a in angles)
+        coefficients = [span*arm, 2*span**2-span*arm-self.card_rest_z*rise,
+                        -3*span**2, span**2+self.card_rest_z**2]
+        for root in np.polynomial.polynomial.polyroots(coefficients):
+            if abs(root.imag) < 1e-8 and 0 < root.real < 1:
+                t = root.real
+                angle = degrees(atan2(self.card_rest_z*t, span*(1-t)))
+                if 0 < angle < self.travel_degrees:
+                    angles.append(angle)
+        return self.card_rest_z+max(card_lifts(self, angle)[-1] for angle in angles)
 
     @property
     def tracker_divider_top_z(self):
@@ -256,6 +274,10 @@ class WalletParameters:
     @property
     def lifter_tip_x(self):
         return self.pivot_x+self.hub_radius
+
+    @property
+    def cam_crest_x(self):
+        return self.pivot_x if self.lifter_crest_x is None else self.lifter_crest_x
 
     @property
     def catch_base_z(self):
@@ -304,8 +326,24 @@ class WalletParameters:
 
     def toe_x(self, index):
         # Front (button side) rises least; each card behind it rises farther,
-        # exposing its face above the card in front.
-        return self.shortest_toe_x-(self.shortest_toe_x-self.longest_toe_x)*index/(self.card_count-1)
+        # exposing its face above the card in front. Space the toes by lift,
+        # rather than distance, to retain an even fan with the parabolic cams.
+        if index == 0:
+            return self.shortest_toe_x
+        if index == self.card_count-1:
+            return self.longest_toe_x
+        s, c = sin(radians(self.travel_degrees)), cos(radians(self.travel_degrees))
+        def rise(span):
+            w = span*s
+            return w*w/(w+self.card_rest_z*c)
+        first = rise(self.cam_crest_x-self.shortest_toe_x)
+        last = rise(self.crest_x(self.card_count-1)-self.longest_toe_x)
+        target = first+(last-first)*index/(self.card_count-1)
+        w = (target+sqrt(target*target+4*target*self.card_rest_z*c))/2
+        return self.crest_x(index)-w/s
+
+    def crest_x(self, index):
+        return self.cam_crest_x-self.lifter_crest_spread*index/(self.card_count-1)
 
 
 @dataclass
@@ -633,26 +671,30 @@ def round_case_edges(case, p, reliefs=()):
 
 
 def lifter_profile(p, index):
-    """Round each staggered card-contact end, retaining the shared pivot nose.
+    """A quadratic cam from the bed to a crest near the pivot.
 
-    A circular bearing surface replaces the square leading corner of each
-    finger. The bearing point moves along this arc as the lifter rotates.
-    The equal radii preserve the difference in lift between adjacent cards.
+    The vertical tangent at the toe blends into a horizontal crest. Crests
+    sit at or just behind the pivot, easing the initial card rise while
+    keeping distinct, meshable step boundaries at the top of the comb.
     """
-    toe, radius = p.toe_x(index), p.lifter_end_radius
-    shortest_top = p.shortest_toe_x+radius
-    shoulder = shortest_top+p.lifter_flat_fraction*(p.pivot_x-shortest_top)
+    toe, crest = p.toe_x(index), p.crest_x(index)
     tip = p.lifter_tip_x
-    with BuildLine() as outline:
-        if radius < p.card_rest_z:
-            Polyline((toe, 0), (toe, p.card_rest_z-radius))
-        CenterArc((toe+radius, p.card_rest_z-radius), radius, 180, -90)
-        Polyline((toe+radius, p.card_rest_z), (shoulder, p.card_rest_z))
-        Bezier((shoulder, p.card_rest_z),
-               (shoulder+.55*(tip-shoulder), p.card_rest_z),
-               (tip, p.card_rest_z), (tip, 0))
-        Polyline((tip, 0), (toe, 0))
-    return make_face(outline.edges())
+    # OCC can leave holes when triangulating the narrow faces between
+    # adjacent tangent quadratic surfaces. Chords bounded to 0.001 mm keep
+    # the exported comb manifold, below the normal 0.01 mm mesh tolerance.
+    # For a quadratic, chord error is <= |B''|*dt**2/8.
+    segments = ceil(sqrt(sqrt((crest-toe)**2+p.card_rest_z**2)/(4*CAM_PROFILE_TOLERANCE)))
+    points = [(toe+(crest-toe)*(i/segments)**2,
+               p.card_rest_z*(2*i/segments-(i/segments)**2)) for i in range(segments+1)]
+    # Keep the shared rear curve independent of the leading profile.
+    edges = [Polyline(*points),
+             Bezier((p.cam_crest_x, p.card_rest_z),
+                    (p.cam_crest_x+.55*(tip-p.cam_crest_x), p.card_rest_z),
+                    (tip, p.card_rest_z), (tip, 0)),
+             Polyline((tip, 0), (toe, 0))]
+    if crest < p.cam_crest_x:
+        edges.append(Polyline((crest, p.card_rest_z), (p.cam_crest_x, p.card_rest_z)))
+    return make_face(edges)
 
 
 def make_lifter(p):
@@ -672,19 +714,30 @@ def make_lifter(p):
         caps = [edge for edge in button.edges() if edge.bounding_box().size.Y < 1e-5]
         button = fillet(caps, min(p.edge_radius/2, p.button_thickness*.4))
     cam = cam.fuse(stem, button)
-    cam.label, cam.color = 'PLA - Curved staggered lifter and thumb button', Color(.90, .65, .20)
+    cam.label, cam.color = 'PLA - Quadratic staggered lifter and thumb button', Color(.90, .65, .20)
     return cam
 
 
 def card_lifts(p, angle):
+    """Horizontal-follower rise on the ideal quadratic Bezier cam.
+
+    From the crest toward the toe, x = crest-span*(2*t-t*t) and
+    z = rest*(1-t*t). Maximising the rotated Z gives the moving contact
+    parameter t = span*sin(a)/(span*sin(a)+rest*cos(a)). Card rise is
+    progressive, not a prescribed theta-squared law over the whole stroke.
+    """
+    if not isfinite(angle) or not 0 <= angle <= p.travel_degrees:
+        raise ValueError('Card lift angle must be within the configured button travel')
     a = radians(angle)
-    radius = p.lifter_end_radius
-    # The highest point on a rotated bearing arc is its rotated centre plus
-    # the radius. This accounts for the moving contact, rather than using
-    # the former square toe as a fixed contact point.
-    return [p.pivot_z+(p.pivot_x-p.toe_x(i)-radius)*sin(a)
-            +(p.card_rest_z-radius-p.pivot_z)*cos(a)+radius-p.card_rest_z
-            for i in range(p.card_count)]
+    s, c = sin(a), cos(a)
+    values = []
+    for i in range(p.card_count):
+        base = (p.pivot_z+(p.pivot_x-p.crest_x(i))*s
+                +(p.card_rest_z-p.pivot_z)*c-p.card_rest_z)
+        span = p.crest_x(i)-p.toe_x(i)
+        w = span*s
+        values.append(base+w*w/(w+p.card_rest_z*c))
+    return values
 
 
 def make_cards(p, angle=0):
@@ -1004,7 +1057,13 @@ def export_design(p, clip_style, output):
                                'stowed_top_z_mm': p.tracker_seat_z+p.tracker_card_height if p.tracker_slot else None,
                                'moves_with_lifter': False},
               'lifter_travel_degrees': p.travel_degrees,
-              'lifter_card_contact_radius_mm': p.lifter_end_radius,
+              'lifter_profile': 'quadratic Bezier; vertical toe tangent and horizontal crest',
+              'lifter_profile_tolerance_mm': CAM_PROFILE_TOLERANCE,
+              'lifter_crest_x_mm': p.cam_crest_x,
+              'lifter_crest_spread_mm': p.lifter_crest_spread,
+              'lifter_toe_positions_x_mm': [p.toe_x(i) for i in range(p.card_count)],
+              'card_lift_samples_mm': {str(a): card_lifts(p, a)
+                                       for a in (0, p.travel_degrees/10, p.travel_degrees/2, p.travel_degrees)},
               'fan_view_side': 'button side; front card lowest, rear card highest',
               'button_arc_length_mm': radians(p.travel_degrees)*p.button_radius,
               'button_lever_radius_mm': p.button_radius,

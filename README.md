@@ -469,29 +469,41 @@ along a narrow **arc slot**.
 
 The rocker has one step per card across the stack. The **button-side card
 rises least**, and each card behind it rises farther, exposing the card
-faces from the button side. The default overall lift spread is **18.35 mm**.
+faces from the button side. The default overall lift spread is **17.85 mm**.
 It stays constant as capacity changes, so fewer cards have a larger stagger:
 
 | Cards | Case depth, excluding button/clip | Stagger between adjacent raised cards |
 | --- | --- | --- |
-| 3 | 7.0 mm | 9.2 mm |
-| 6 | 9.4 mm | 3.7 mm |
-| 9 | 11.8 mm | 2.3 mm |
+| 3 | 7.0 mm | 8.9 mm |
+| 6 | 9.4 mm | 3.6 mm |
+| 9 | 11.8 mm | 2.2 mm |
 
-Every staggered finger has a **curved card-contact end**, with an **8 mm
-radius** (`lifter_end_radius`), following the sketch's repeated curves.
-These are the ends that lift the cards. The point of contact moves along
-each arc as the rocker rotates; the equal radii preserve the stagger
-between cards. `lifter_flat_fraction` sets the flat portion between the
-shortest finger's arc and the pivot before the shared rear curve begins
-(default 0.20). The base stays flat for printing, and the pivot bore retains
-at least 0.8 mm of surrounding material with the default dimensions.
+Each lifting surface is a **quadratic Bezier curve all the way to the
+base**, with control points `(toe_x, 0)`, `(toe_x, card_rest_z)` and
+`(crest_x, card_rest_z)`. It has a vertical tangent at the toe and a
+horizontal tangent at the crest. `lifter_crest_x=None` places the front
+crest directly above the pivot, giving zero initial card-rise slope for
+that card. Other crests spread 1 mm toward the left over the whole stack
+(`lifter_crest_spread`), retaining a gentle initial rise. Moving the crests
+left increases the initial rise rate. `lifter_crest_x` replaces the
+previous `lifter_end_radius` and `lifter_flat_fraction` settings.
 
-All the internal fingers extend **3.5 mm farther toward the left wall**.
-The longest end is at `longest_toe_x=-26.5`, leaving **0.99 mm to the inner
-side wall** at rest. The shortest end is at `shortest_toe_x=-4.1`. Extending
-every finger equally preserves the overall stagger and lifts all cards
-about 2.9 mm farther at full opening.
+The slow initial rise provides more mechanical advantage while the cards
+pass through the retaining lips. The rear card rises **1.23 mm in the
+first 5 degrees**, compared with **3.45 mm** with the previous 8 mm round
+toe. This is a quadratic *surface*, not an imposed angle-squared lift law
+over the whole stroke. The CAD surface follows that quadratic to within
+**0.001 mm**, using fine chords to avoid CAD-kernel meshing failures at the
+step boundaries. The base stays flat for printing, and the pivot bore
+retains at least 0.8 mm of surrounding material with the default dimensions.
+
+The longest end remains at `longest_toe_x=-26.5`, leaving **0.99 mm to the
+inner side wall** at rest. The shortest end is at `shortest_toe_x=-4.1`.
+Intermediate toes are spaced by their calculated full-open lift, so the
+raised fan stays even despite the nonlinear cam profile. These endpoints,
+the crest, `card_rest_z` and `travel_degrees` control the rise and spread.
+
+![Quadratic cam profiles and progressive lift compared with the previous round toes](docs/quadratic_lifter_motion.png)
 
 ![Extended internal lifter and compact button](docs/parametric_wallet_lifter.png)
 
@@ -572,12 +584,12 @@ stack position for the reversed fan. Shifting the stack rearward can make
 adjacent cards contact the same higher step.
 
 The thumb button rotates the internal cam through 55 degrees. At full
-travel, cards rise about **14.7–33.0 mm**, from front to back. The compact
-button and its **3.2 mm stem** move with the extended internal front finger
-to `button_x=-0.8`, `button_z=5.0`. The button lever radius is **21.8 mm**,
-and its full arc travel is about **21.0 mm**. Both the card-bearing arms
-and the input arm are longer, so actual operating force still needs a
-physical trial.
+travel, cards rise about **13.3–31.2 mm**, from front to back. The compact
+button and its **3.2 mm stem** sit at `button_x=0.0`, `button_z=3.2`, keeping
+0.8 mm of material around the stem in the parabolic front finger and room
+to round the slot rim. The button lever radius is **21.0 mm**, and its full
+arc travel is about **20.2 mm**. Wallet height and rotation are unchanged.
+Actual operating force, friction and lip release still need a physical trial.
 Slide the button back down the arc before inserting cards. The mechanism
 is manually returned; there is no automatic return spring. The pivot end
 swings through the floor opening, reaching about 1.5 mm below the case during
@@ -861,7 +873,8 @@ face relief cuts. The horizontal pivot has short bridge spans that need
 inspection in the slicer.
 
 Checks cover all seven card capacities, the lifter's swept travel, actual
-cam contact heights, curved-profile pivot backing, larger stagger for fewer
+cam contact heights within the 0.001 mm profile tolerance, progressive early
+rise, curved-profile pivot backing, larger stagger for fewer
 cards, 0.76 mm stock positioned against the button-side wall, a supported
 button neck, extended internal fingers and compact button size, rounded
 outer edges, a clear card chamber and a solid front wall below the relief, both clip

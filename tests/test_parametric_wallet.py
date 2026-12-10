@@ -59,17 +59,17 @@ class NativeWalletTests(unittest.TestCase):
                 mesher.add_shape(build.case, linear_deflection=.01)
                 self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
 
-    def test_every_card_contact_end_is_rounded_and_pivot_wall_is_preserved(self):
+    def test_quadratic_contact_runs_to_the_base_and_preserves_pivot_wall(self):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
                 for i in range(n):
-                    # Probe the removed square contact corner in each band,
-                    # including the bands hidden behind the foremost finger.
+                    # Each band has a curved leading surface all the way to
+                    # the bed, with a shared crest above the pivot.
                     y = p.card_front_y+(i+.5)*p.card_thickness
                     corner = Pos(p.toe_x(i)+.5, y, p.card_rest_z-.5)*Box(.2, .2, .2)
                     self.assertLess(abs(volume_common(build.lifter, corner)), 1e-6)
-                    bearing = Pos(p.toe_x(i)+p.lifter_end_radius+.2,
+                    bearing = Pos(p.cam_crest_x-.5,
                                   y, p.card_rest_z-.2)*Box(.2, .2, .2)
                     self.assertAlmostEqual(volume_common(build.lifter, bearing), bearing.volume, places=5)
                 bore = p.pin_diameter/2+p.radial_clearance
@@ -104,7 +104,7 @@ class NativeWalletTests(unittest.TestCase):
         np.testing.assert_allclose(spans, np.full(7, spans[0]))
         self.assertTrue(all(a > b for a, b in zip(gaps, gaps[1:])))
         self.assertAlmostEqual(gaps[0]/gaps[-1], 4)
-        self.assertAlmostEqual(spans[0], 18.3490, places=4)
+        self.assertAlmostEqual(spans[0], 17.8486, places=4)
 
     def test_extended_internal_lifter_keeps_a_compact_supported_button(self):
         for n, build in self.plain.items():
@@ -154,7 +154,8 @@ class NativeWalletTests(unittest.TestCase):
                     slab = Pos(-50, p.card_front_y+(i+.5)*p.card_thickness-.05, -2)*Box(
                         100, .1, 150, align=(Align.MIN, Align.MIN, Align.MIN))
                     section = moved & slab
-                    self.assertAlmostEqual(section.bounding_box().max.Z, p.card_rest_z+lift, places=5)
+                    self.assertAlmostEqual(section.bounding_box().max.Z, p.card_rest_z+lift,
+                                           delta=wallet.CAM_PROFILE_TOLERANCE*1.1)
 
     def test_optional_retention_can_be_removed_for_exact_card_fit(self):
         p = replace(wallet.WalletParameters(card_count=9), top_catches=False)
@@ -244,7 +245,7 @@ class NativeWalletTests(unittest.TestCase):
                     100, actual_thickness-.02, 150,
                     align=(Align.MIN, Align.MIN, Align.MIN))
                 self.assertAlmostEqual((moved & slab).bounding_box().max.Z,
-                                       p.card_rest_z+lift, places=5)
+                                       p.card_rest_z+lift, delta=wallet.CAM_PROFILE_TOLERANCE*1.1)
 
     def test_card_chamber_and_front_wall_are_clear_of_the_removed_tongue(self):
         for build in [*self.plain.values(), *self.clips.values()]:
@@ -300,7 +301,7 @@ class NativeExportTests(unittest.TestCase):
                 ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
                 objects = root.findall('m:resources/m:object', ns)
                 meshes = [o for o in objects if o.find('m:mesh', ns) is not None]
-                self.assertEqual(len(meshes), 2 if style == 'none' else 8)
+                self.assertEqual(len(meshes), 2 if style == 'none' else 12)
                 self.assertFalse(stale_part.exists())
                 self.assertEqual(len(list(output.glob('part_*.stl'))), len(meshes))
                 self.assertFalse(any('support' in o.get('name', '').lower() for o in meshes))
@@ -322,7 +323,8 @@ class NativeExportTests(unittest.TestCase):
                 self.assertTrue(pla.is_watertight)
                 self.assertEqual(len(pla.split(repair=False)), len(meshes)-int(style == 'mixed'))
                 self.assertEqual(report['card_count'], 6)
-                self.assertEqual(report['lifter_card_contact_radius_mm'], 8)
+                self.assertIn('quadratic', report['lifter_profile'])
+                self.assertEqual(report['lifter_profile_tolerance_mm'], wallet.CAM_PROFILE_TOLERANCE)
                 self.assertGreater(report['neighbor_stagger_mm'], 0)
                 self.assertEqual(report['retention']['type'], 'top corners with 45-degree face springs')
                 self.assertTrue(report['retention']['side_guides_continuous'])
