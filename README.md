@@ -350,8 +350,18 @@ rigid PLA, **3.4 mm thick**, with the same sixteen 10 × 5 × 2 mm magnets,
 The two jaws **print upright, facing each other in the closed orientation**.
 A **0.6 mm gap** keeps their facing surfaces apart during printing; printing
 them touching would fuse the rigid faces. The exposed TPU section is now
-**6 mm high**, half the previous 12 mm. Thin **0.8 mm TPU webs** run up
-to Z=4 mm and flare into full-thickness roots at Z=6 mm. The curved inner
+**6 mm high**, half the previous 12 mm. Thin **0.8 mm TPU webs** widen
+around Z=4 mm and flare into full-thickness roots at Z=6 mm. The four
+web-to-root corners now have **0.8 mm tangent rounds** (`WEB_ROOT_RADIUS`).
+These add material at the concave corners to soften the transition into
+the anchors. The straight webs retain their 0.8 mm thickness, the TPU/PLA
+seam stays at Z=6 mm, and all buried keys and rigid face skins keep their
+dimensions. The rounds also fit the 4 mm side-loading plates used by the
+native wallet and remain clear of the recessed wallet wall.
+
+![Rounded TPU web-to-anchor roots, with an enlarged profile comparison](docs/tpu_web_root_rounding.png)
+
+The curved inner
 bend and flat sole replace the projecting barrels. Curved lower bevels and
 gradual root tapers limit outward growth to 45 degrees or less. The lower
 section is all TPU; the magnet-bearing portion stays rigid so its snap seats

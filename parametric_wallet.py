@@ -1007,6 +1007,7 @@ def export_design(p, clip_style, output):
         one.add_shape(shape, linear_deflection=.01)
         one.write(output/f'part_{i:02d}.stl')
     report = {'card_count': p.card_count, 'clip': clip_style, 'card_pitch_mm': p.card_thickness,
+              'tpu_web_to_anchor_radius_mm': mixed.WEB_ROOT_RADIUS if clip_style == 'mixed' else None,
               'case_width_mm': p.outer_width, 'case_height_mm': p.height,
               'case_depth_mm': p.back_outer_y, 'card_cavity_back_y_mm': p.back_inner_y,
               'rear_wall_inner_y_mm': p.rear_wall_inner_y,

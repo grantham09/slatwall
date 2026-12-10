@@ -9,6 +9,7 @@ import argparse
 from copy import deepcopy
 from dataclasses import dataclass
 import json
+from math import isfinite
 from pathlib import Path
 
 from build123d import (
@@ -27,6 +28,7 @@ TIP_HEIGHT = original.TIP_X
 PRINT_GAP = 0.6
 FLEXURE_THICKNESS = 0.8  # Two nominal 0.4 mm extrusion widths, TPU 95A.
 FLEXURE_TOP = 4.0
+WEB_ROOT_RADIUS = 0.8  # Round the four web-to-flare corners, without thinning the webs.
 ANCHOR_BASE = 6.0  # Exposed TPU height; the rigid plates begin here.
 ANCHOR_TOP = 12.0  # Six mm of buried overlap above the exposed TPU section.
 ANCHOR_CORE_THICKNESS = 1.8  # Leaves 0.8 mm rigid skins on both faces.
@@ -114,14 +116,16 @@ def make_anchor_keys(y):
     return Compound(children=keys)
 
 
-def make_tpu_bottom(gap=PRINT_GAP, thickness=PLATE_THICKNESS):
-    """One continuous, support-conscious U with thin vertical bending webs.
+def make_tpu_bottom_profile(gap=PRINT_GAP, thickness=PLATE_THICKNESS, *, root_radius=WEB_ROOT_RADIUS):
+    """U section in Y/Z, with tangent rounds into the full-thickness roots.
 
     The flat sole contacts the bed across the full width. Its curved bevels
     grow no faster than 45 degrees, unlike a circular U balanced on a point.
-    The inner bend is round; both webs flare gradually into full-thickness
-    attachment roots, so the magnet pockets can remain rigid.
+    Rounds add material at the four concave web corners, spreading the
+    transition into the existing flares without changing the anchor seam.
     """
+    if not isfinite(root_radius) or root_radius < 0:
+        raise ValueError('The web root radius must be finite and nonnegative')
     centre = gap/2
     radius = (thickness+gap)/2
     outer, inner = radius+FLEXURE_THICKNESS/2, radius-FLEXURE_THICKNESS/2
@@ -140,7 +144,17 @@ def make_tpu_bottom(gap=PRINT_GAP, thickness=PLATE_THICKNESS):
         Polyline((centre-inner, bend_z), (centre-inner, FLEXURE_TOP),
                  (0, ANCHOR_BASE), (-thickness, ANCHOR_BASE),
                  (left, FLEXURE_TOP), (left, BED_BEVEL))
-    section = make_face(boundary.edges())
+    section = make_face(boundary.edges()).faces()[0]
+    if root_radius:
+        roots = [vertex for vertex in section.vertices()
+                 if abs(vertex.Y-FLEXURE_TOP) < 1e-7]
+        section = section.fillet_2d(root_radius, roots)
+    return section
+
+
+def make_tpu_bottom(gap=PRINT_GAP, thickness=PLATE_THICKNESS, *, root_radius=WEB_ROOT_RADIUS):
+    """Extrude the rounded U section across the full width of the clip."""
+    section = make_tpu_bottom_profile(gap, thickness, root_radius=root_radius)
     # Section X/Y are world Y/Z, extruded across world X.
     bottom = Pos(-WIDTH/2, 0, 0) * Rot(0, 0, 90) * Rot(90, 0, 0) * extrude(
         section, amount=WIDTH)
@@ -232,6 +246,7 @@ def export_design(output):
     report = {
         'materials': {'rigid_plates_and_caps': 'PLA', 'flexible_bottom': 'TPU 95A'},
         'print_gap_mm': PRINT_GAP, 'flexure_web_thickness_mm': FLEXURE_THICKNESS,
+        'web_to_anchor_radius_mm': WEB_ROOT_RADIUS,
         'plate_thickness_mm': PLATE_THICKNESS,
         'exposed_tpu_height_mm': ANCHOR_BASE,
         'buried_anchor_overlap_mm': ANCHOR_TOP-ANCHOR_BASE,

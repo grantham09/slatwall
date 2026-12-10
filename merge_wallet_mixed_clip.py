@@ -232,6 +232,7 @@ def build(wallet_path, output):
             'fixed_face_protrusion_mm': CLIP_FACE_Y-shell.bounds[1, 1],
             'print_gap_mm': clip.PRINT_GAP, 'retained_wallet_backing_mm': BACKING_THICKNESS,
             'exposed_tpu_height_mm': clip.ANCHOR_BASE,
+            'web_to_anchor_radius_mm': clip.WEB_ROOT_RADIUS,
             'buried_anchor_overlap_mm': clip.ANCHOR_TOP-clip.ANCHOR_BASE,
             'fixed_plate_edge_blend_widths_mm': blends,
             'new_material_min_y_mm': float(added.bounds[0, 1]),
