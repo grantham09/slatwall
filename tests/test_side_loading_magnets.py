@@ -72,6 +72,8 @@ class CarrierTests(unittest.TestCase):
                 self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
 
     def test_channels_keep_the_continuous_backing_and_thin_front_skin(self):
+        # The upright money face must survive as two nominal 0.4 mm lines.
+        self.assertGreaterEqual(load.FACE_SKIN, .8)
         plate = Pos(27, 0, load.PLATE_THICKNESS/2)*Box(20, clip.WIDTH, load.PLATE_THICKNESS)
         plate -= load.plate_cavities()
         for y in load.MAGNET_Y:
@@ -219,7 +221,7 @@ class CarrierTests(unittest.TestCase):
 
 
 class ThickerClipTests(unittest.TestCase):
-    def test_four_mm_hinged_jaws_keep_both_joints_clear(self):
+    def test_side_loading_hinged_jaws_keep_both_joints_clear(self):
         for primary, secondary in ((0, 0), (14, 0), (45, 0), (90, -20),
                                    (90, 0), (90, 20), (135, 0), (180, 0)):
             parts = clip.make_clip(primary, secondary, magnet_pockets=False,

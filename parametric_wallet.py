@@ -1113,7 +1113,7 @@ def main(argv=None):
     parser.add_argument('--card-thickness', type=float, default=.8,
                         help='Pitch for each card in mm; default 0.8, adjust for your actual cards')
     parser.add_argument('--back-wall', type=float, default=WalletParameters.back_wall,
-                        help='Wallet back wall in mm; 4.0 makes the side-loading fixed plate flush')
+                        help=f'Wallet back wall in mm; {side_load.PLATE_THICKNESS:.1f} makes the side-loading fixed plate flush')
     parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
     parser.add_argument('--magnet-loading', choices=('side', 'caps'), default='side',
                         help='Side carriers (default) or the previous individual snap caps')

@@ -71,7 +71,8 @@ class RoundedTpuRootTests(unittest.TestCase):
         self.assertAlmostEqual(common_volume(fitted, keys), keys.volume, places=6)
 
     def test_native_flush_wallet_keeps_rounds_clear_of_pla(self):
-        p = wallet.WalletParameters(card_count=9, tracker_slot=True, back_wall=4)
+        p = wallet.WalletParameters(card_count=9, tracker_slot=True,
+                                    back_wall=wallet.side_load.PLATE_THICKNESS)
         build = wallet.make_wallet(p, 'mixed')
         moving, tpu = build.extras
         self.assertEqual(len(root_arcs(tpu)), 8)

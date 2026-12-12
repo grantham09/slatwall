@@ -154,7 +154,8 @@ class RemovableTrayTests(unittest.TestCase):
 class WalletReleaseAccessTests(unittest.TestCase):
     def test_side_blade_reaches_all_eight_trays_of_both_flush_wallet_styles(self):
         for style in ('hinged', 'mixed'):
-            build = wallet.make_wallet(wallet.WalletParameters(tracker_slot=True, back_wall=4), style)
+            build = wallet.make_wallet(wallet.WalletParameters(
+                tracker_slot=True, back_wall=loading.PLATE_THICKNESS), style)
             bodies = (build.case, build.extras[1 if style == 'hinged' else 0])
             for plate, row, side, travel in product(range(2), clip.MAGNET_ROWS, (-1, 1), (0, loading.RELEASE_TRAVEL)):
                 with self.subTest(style=style, plate=plate, row=row, side=side, travel=travel):

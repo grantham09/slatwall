@@ -3,7 +3,7 @@
 Coordinates follow magnetic_money_clip: X is jaw length (upright height),
 Y is across the jaw and the loading direction, Z is plate thickness.
 Insert geometry is returned flat on Z=0; install it at the 0.8 mm backing.
-Snap frames are 2.6 mm thick and require the matching 4.0 mm plates.
+Snap frames are 2.6 mm thick and require the matching 4.4 mm plates.
 """
 from math import isfinite
 
@@ -15,7 +15,7 @@ from build123d import (
 import magnetic_money_clip as clip
 
 BACKING = .8
-FACE_SKIN = .4
+FACE_SKIN = .8  # Two nominal 0.4 mm extrusion widths in the upright print pose.
 CARRIER_THICKNESS = clip.MAGNET_THICKNESS+.6
 CHANNEL_DEPTH = round(CARRIER_THICKNESS+.2, 2)
 PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
@@ -57,6 +57,7 @@ RELEASE_WELL_FLOOR = BACKING+.6
 RELEASE_TOOL_WIDTH = 1.5
 RELEASE_TOOL_THICKNESS = .4
 GUIDE_SPREAD_RATIO = 1.55  # Horizontal growth stays below the layer rise upright.
+GUIDE_MIN_SPREAD_RATIO = .9  # Deep flush guides allow at most about 48 degrees.
 GUIDE_MIN_WEB = .8
 ACCESS_EDGE_RADIUS = .6
 DEEP_ACCESS_EDGE_RADIUS = .25
@@ -152,23 +153,26 @@ def _access_spread(back_wall, rows):
         pitch = min(b-a for a, b in zip(ordered, ordered[1:]))
         half = CHANNEL_HALF_HEIGHT+MOUTH_OVERLAP+MOUTH_CLEARANCE
         spread = min(spread, (pitch-GUIDE_MIN_WEB)/2-half)
-    if spread <= back_wall-BACKING:
-        raise ValueError('Magnet rows are too close for separate 45-degree wallet guides')
+    if spread <= GUIDE_MIN_SPREAD_RATIO*(back_wall-BACKING):
+        raise ValueError('Magnet rows are too close for separate self-supporting wallet guides')
     return spread
 
 
 def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
     """Scallops use local plate depth, not any extra wall behind a flush clip."""
     if not isfinite(back_wall) or not 2.2 <= back_wall <= PLATE_THICKNESS+1e-6:
-        raise ValueError('Local side-loading wall depth must be between 2.2 and 4.0 mm')
+        raise ValueError(f'Local side-loading wall depth must be between 2.2 and {PLATE_THICKNESS:.1f} mm')
     rows = tuple(rows)
     spread = _access_spread(back_wall, rows)
     rise = back_wall-BACKING
     bounded = spread < GUIDE_SPREAD_RATIO*rise-1e-6
     if bounded:
-        # Short tangent curves joined by a 45-degree ramp leave a solid web
-        # between rows, even when the plate is flush in a 4 mm wall.
-        bend = (spread-rise)/2
+        # Preserve the row web without moving any magnets or changing trays.
+        # Shallow guides retain their 45-degree ramps. At full 4.4 mm depth,
+        # a 0.9 run/rise ratio needs 0.222 mm sideways growth per 0.2 mm layer.
+        ramp_ratio = 1 if spread > rise else GUIDE_MIN_SPREAD_RATIO
+        bend = (spread-ramp_ratio*rise)/2
+        bend_rise = bend/ramp_ratio
     cuts = []
     for row in rows:
         low, high = BACKING, max(back_wall, PLATE_THICKNESS)+.2
@@ -176,9 +180,9 @@ def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
         with BuildLine() as outline:
             Polyline((-half, low), (half, low))
             if bounded:
-                Bezier((half, low), (half+bend, low), (half+2*bend, low+bend))
-                Polyline((half+2*bend, low+bend), (half+spread-2*bend, back_wall-bend))
-                Bezier((half+spread-2*bend, back_wall-bend),
+                Bezier((half, low), (half+bend, low), (half+2*bend, low+bend_rise))
+                Polyline((half+2*bend, low+bend_rise), (half+spread-2*bend, back_wall-bend_rise))
+                Bezier((half+spread-2*bend, back_wall-bend_rise),
                        (half+spread-bend, back_wall), (half+spread, back_wall))
             else:
                 Bezier((half, low), (half+spread/3, low),
@@ -188,9 +192,9 @@ def access_cavities(half_width, back_wall, *, rows=clip.MAGNET_ROWS):
                      (-half-spread-1, back_wall), (-half-spread, back_wall))
             if bounded:
                 Bezier((-half-spread, back_wall), (-half-spread+bend, back_wall),
-                       (-half-spread+2*bend, back_wall-bend))
-                Polyline((-half-spread+2*bend, back_wall-bend), (-half-2*bend, low+bend))
-                Bezier((-half-2*bend, low+bend), (-half-bend, low), (-half, low))
+                       (-half-spread+2*bend, back_wall-bend_rise))
+                Polyline((-half-spread+2*bend, back_wall-bend_rise), (-half-2*bend, low+bend_rise))
+                Bezier((-half-2*bend, low+bend_rise), (-half-bend, low), (-half, low))
             else:
                 Bezier((-half-spread, back_wall), (-half-2*spread/3, back_wall),
                        (-half-spread/3, low), (-half, low))

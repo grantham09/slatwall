@@ -23,8 +23,10 @@ class FlushWalletTests(unittest.TestCase):
     def setUpClass(cls):
         cls.builds = [wallet.make_wallet(wallet.WalletParameters(
             card_count=n, tracker_slot=tracker, top_catches=False, back_wall=wall), style)
-            for n, tracker, wall, style in ((3, False, 4, 'hinged'), (9, True, 6, 'hinged'),
-                                           (3, True, 4, 'mixed'), (9, False, 6, 'mixed'))]
+            for n, tracker, wall, style in ((3, False, loading.PLATE_THICKNESS, 'hinged'),
+                                           (9, True, 6, 'hinged'),
+                                           (3, True, loading.PLATE_THICKNESS, 'mixed'),
+                                           (9, False, 6, 'mixed'))]
 
     def test_fixed_face_is_flush_and_card_space_and_backing_stay_solid(self):
         for build in self.builds:
@@ -32,8 +34,8 @@ class FlushWalletTests(unittest.TestCase):
             self.assertAlmostEqual(p.clip_face_y, p.back_outer_y)
             mount = build.magnet_mounts[0]
             for row in clip.MAGNET_ROWS:
-                skin = mount*Pos(row, 0, 3.9)*Box(.5, clip.WIDTH-.4, .1)
-                outside = mount*Pos(row, 0, 4.1)*Box(.5, clip.WIDTH-.4, .1)
+                skin = mount*Pos(row, 0, loading.PLATE_THICKNESS-.1)*Box(.5, clip.WIDTH-.4, .1)
+                outside = mount*Pos(row, 0, loading.PLATE_THICKNESS+.1)*Box(.5, clip.WIDTH-.4, .1)
                 self.assertAlmostEqual(common_volume(build.case, skin), skin.volume, places=5)
                 self.assertLess(common_volume(build.case, outside), 1e-6)
                 depth = p.clip_back_y-p.rear_wall_inner_y+loading.BACKING
@@ -57,20 +59,20 @@ class FlushWalletTests(unittest.TestCase):
                 mesh.add_shape(part, linear_deflection=.01)
                 self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
 
-    def test_four_loading_exits_keep_a_web_and_45_degree_shoulders(self):
+    def test_four_loading_exits_keep_a_web_and_supported_shoulders(self):
         for build in self.builds:
             p, mount = build.parameters, build.magnet_mounts[0]
             middle = sum(clip.MAGNET_ROWS)/2
             for side in (-1, 1):
                 web = mount*Pos(middle, side*(p.outer_width/2-2), 3.5)*Box(.6, .3, .8)
                 self.assertAlmostEqual(common_volume(build.case, web), web.volume, places=6)
-        guide = loading.access_cavities(29.49, 4)
+        guide = loading.access_cavities(29.49, loading.PLATE_THICKNESS)
         curves = [edge for edge in guide.edges() if edge.geom_type in (GeomType.CIRCLE, GeomType.BEZIER)]
         self.assertTrue(curves)
         for edge in curves:
             for t in (0, .25, .5, .75, 1):
                 tangent = edge.tangent_at(t)
-                self.assertLessEqual(abs(tangent.Z), abs(tangent.X)+1e-6)
+                self.assertLessEqual(abs(tangent.Z), abs(tangent.X)/loading.GUIDE_MIN_SPREAD_RATIO+1e-6)
 
     def test_loaded_trays_fit_and_slide_through_thick_wallet_edges(self):
         frames = {side: loading.make_carrier(tooth=False, side=side) for side in (-1, 1)}
@@ -97,11 +99,12 @@ class FlushWalletTests(unittest.TestCase):
                     self.assertLess(common_volume(a, b), 1e-6)
                 continue
             root, closing = build.extras
-            mount = build.magnet_mounts[1]*clip.bottom_hinge_location(90, 4)
+            thickness = build.parameters.clip_plate_thickness
+            mount = build.magnet_mounts[1]*clip.bottom_hinge_location(90, thickness)
             for angle in (0, -45, -90):
                 with self.subTest(wall=build.parameters.back_wall, angle=angle):
-                    primary = mount*clip.main_hinge_location(angle, 4)*mount.inverse()
-                    secondary = mount*clip.bottom_hinge_location(-angle, 4)*mount.inverse()
+                    primary = mount*clip.main_hinge_location(angle, thickness)*mount.inverse()
+                    secondary = mount*clip.bottom_hinge_location(-angle, thickness)*mount.inverse()
                     self.assertLess(common_volume(build.case, primary*root), 1e-6)
                     self.assertLess(common_volume(build.case, primary*secondary*closing), 1e-6)
 
@@ -121,7 +124,7 @@ class FlushFitTests(unittest.TestCase):
     def test_fit_samples_load_at_the_correct_depth_with_thicker_walls(self):
         rotation = Rot(0, 0, -90)*Rot(0, -90, 0)
         frames = {side: loading.make_carrier(tooth=False, side=side) for side in (-1, 1)}
-        for wall in (4, 6):
+        for wall in (loading.PLATE_THICKNESS, 6):
             body, *inserts = loading.make_fit_test(back_wall=wall)
             self.assertAlmostEqual(body.bounding_box().size.Y, wall, places=5)
             self.assertTrue(all(part.is_valid and len(part.solids()) == 1 for part in (body, *inserts)))

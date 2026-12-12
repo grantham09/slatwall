@@ -700,36 +700,41 @@ money clips without fixed Cascade dimensions:
 Both clip options use **eight independent side-loading trays**, each holding
 two 10 × 5 × 2 mm magnets. Each plate has four trays: one for each row and
 side. There are still **16 magnets total**, in the same positions.
-The 0.4 mm money-facing skin is part of the plate;
-there are no separate face caps. Their fixed plate edges blend into the case,
+The **0.8 mm money-facing skin** is part of the plate, giving two nominal
+0.4 mm extrusion widths when the jaws print upright. The previous 0.4 mm
+skin could disappear when the slicer's wall width exceeded its thickness.
+There are no separate face caps. Their fixed plate edges blend into the case,
 with 0.8 mm backing behind the magnet chambers. Mounting locations derive
 from `rear_wall_inner_y`, which
 equals `back_inner_y` when the tracker slot is off. With the tracker slot
 enabled, this plane moves behind the tracker pocket. Changing card count
 or tracker thickness moves the entire clip to the new back wall.
 
-Use **`back_wall=4.0`**, or **`--back-wall 4`**, to make the fixed side-loading
+![Section comparing the previous 0.4 mm face with the updated 0.8 mm face](docs/magnet_face_skin.png)
+
+Use **`back_wall=4.4`**, or **`--back-wall 4.4`**, to make the fixed side-loading
 plate **flush with the surrounding wallet back**. The minimum wall is
-2.2 mm. At 4 mm the magnet backing is 0.8 mm; thicker walls add material
+2.2 mm. At 4.4 mm the magnet backing is 0.8 mm; thicker walls add material
 behind the plate and move the clip outward to keep its face flush. Hinge
 and TPU clearances follow that mounting plane. The card chamber keeps its
-capacity. The moving jaw and hinge still sit outside the wall.
+capacity. The moving jaw and hinge still sit outside the wall. An existing
+4 mm back-wall setting remains valid and leaves the fixed plate raised by 0.4 mm.
 
 ```sh
-uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot --back-wall 4 \
+uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot --back-wall 4.4 \
   --output output/parametric_wallet/6_cards_hinged_tracker_flush
 ```
 
-Six-card examples with a **4 mm back wall**:
+Six-card examples with a **4.4 mm back wall**:
 
 - Hinged clip: [without tracker](models/parametric_wallet_6_cards_hinged_flush.3mf),
   [with tracker](models/parametric_wallet_6_cards_hinged_tracker_flush.3mf).
 - PLA/TPU clip: [without tracker](models/parametric_wallet_6_cards_mixed_flush.3mf),
   [with tracker](models/parametric_wallet_6_cards_mixed_tracker_flush.3mf).
 
-![Fixed plate at the middle rib: raised with a 2.4 mm wall, flush with a 4 mm wall](docs/wallet_flush_back_wall.png)
+![Fixed plate at the middle rib: raised with a 2.4 mm wall, flush with a 4.4 mm wall](docs/wallet_flush_back_wall.png)
 
-![Hinged tracker wallet with its fixed plate flush in a 4 mm back wall](docs/hinged_wallet_flush.png)
+![Hinged tracker wallet with its fixed plate flush in a 4.4 mm back wall](docs/hinged_wallet_flush.png)
 
 Both plates load from **both side edges**. Each row has two blind pockets,
 leaving a continuous **2.8 mm-wide centre spine** through the full plate
@@ -749,8 +754,10 @@ The four groove exits have rounds at the wallet's outside edges: up to
 These soften the wallet corners without changing the recessed money-clip
 plate, tray seats or latches. They follow `edge_radius` up to these limits;
 `edge_radius=0` disables these rounds too.
-Deep guides use short curved transitions and 45-degree ramps to preserve
-at least **0.8 mm between the rows** rather than merging the two openings.
+Deep guides use short curved transitions to preserve at least **0.8 mm
+between the rows**. The ramps stay at 45 degrees for shallower walls and
+reach about **48 degrees** at the full 4.4 mm flush depth, keeping the
+existing magnet positions and tray fit.
 
 ![Wallet loading exit before and after rounding only the outside corner](docs/wallet_loading_corner_rounding.png)
 
@@ -820,10 +827,10 @@ Press magnets in from the carrier's upper face before sliding it into place.
 [Section through the sloped upper catch](docs/side_loading_catch_profile.png)
 
 The carriers need **2.8 mm-deep channels**, making the side-loading plates
-**4.0 mm thick** instead of 3.4 mm. The end caps on both plates are 2.8 mm deep,
+**4.4 mm thick** instead of 3.4 mm. The end caps on both plates are 2.8 mm deep,
 which is also the maximum print height of each flat tray.
 The catches add about 0.2 mm of plastic in
-front of each magnet, giving a minimum 0.6 mm magnet-to-money-face distance
+front of each magnet, giving a minimum 1.0 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
 the snap retention and holding strength with the fit sample and actual magnets.
 
