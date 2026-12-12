@@ -1061,7 +1061,11 @@ def export_design(p, clip_style, output):
                                  'carrier_thickness_mm': side_load.CARRIER_THICKNESS if wallet.carriers else None,
                                  'channel_depth_mm': side_load.CHANNEL_DEPTH if wallet.carriers else None,
                                  'plate_thickness_mm': side_load.PLATE_THICKNESS if wallet.carriers else None,
-                                 'magnet_retention': 'lower corner stops and two flexible upper catches' if wallet.carriers else None,
+                                 'magnet_retention': 'lower corner stops and two broad upper retaining tabs' if wallet.carriers else None,
+                                 'magnet_window_mm': list(side_load.WINDOW_SIZE) if wallet.carriers else None,
+                                 'magnet_tab_contact_length_mm': side_load.MAGNET_TAB_LENGTH if wallet.carriers else None,
+                                 'magnet_vertical_clearance_mm': round(side_load.CATCH_UNDERSIDE-side_load.STOP_THICKNESS
+                                                                       -hinged.MAGNET_THICKNESS, 2) if wallet.carriers else None,
                                  'minimum_magnet_to_money_face_mm': round(side_load.FACE_SKIN+side_load.CARRIER_THICKNESS
                                                                         -side_load.CATCH_UNDERSIDE, 2) if wallet.carriers else None,
                                  'carrier_reaches_wallet_edge': False if wallet.carriers else None,

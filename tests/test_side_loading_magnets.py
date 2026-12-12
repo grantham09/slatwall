@@ -90,6 +90,60 @@ class CarrierTests(unittest.TestCase):
                 align=(Align.CENTER, Align.CENTER, Align.MIN))
             self.assertAlmostEqual(common_volume(plate, backing), backing.volume, places=6)
 
+    def test_back_edge_and_middle_crossbars_have_no_extra_slots(self):
+        for side in (-1, 1):
+            carrier = load.make_carrier(side=side)
+            probes = [Pos(0, y, 1.3)*Box(5, .08, 2.4) for y in (-1.65, -9.9, -8.7)]
+            probes.extend((Pos(2.8, -2.0, 1.3)*Box(.1, .2, 2.4),
+                           Pos(2.8, -10.5, 1.3)*Box(.1, .2, 2.4),
+                           Pos(-2.8, -8.3, 1.3)*Box(.1, .2, 2.4)))
+            for probe in probes:
+                self.assertAlmostEqual(common_volume(carrier, load.handed(probe, side)), probe.volume, places=6)
+
+    def test_longer_tabs_capture_the_magnets_with_less_play(self):
+        for side in (-1, 1):
+            carrier = load.make_carrier(side=side)
+            installed = Pos(0, 0, load.INSTALL_Z)*carrier
+            for y in load.LEFT_MAGNET_Y:
+                for sign in (-1, 1):
+                    # A 3.1 mm strip lies inside each 3.2 mm printed ledge,
+                    # farther into the opening than the old retaining tips.
+                    strip = load.handed(Pos(sign, y+sign*2.4, 2.5)*Box(3.1, .02, .02), side)
+                    self.assertAlmostEqual(common_volume(carrier, strip), strip.volume, places=7)
+            for magnet in load.magnets(0, side):
+                self.assertLess(common_volume(installed, magnet), 1e-6)
+                # 0.1 mm total seat clearance replaces the former 0.2 mm.
+                for z in (-.08, .08):
+                    self.assertGreater(common_volume(installed, Pos(0, 0, z)*magnet), .001)
+
+    def test_front_rail_edges_are_straight_and_divider_gap_is_closed(self):
+        for side in (-1, 1):
+            carrier = load.make_carrier(side=side)
+            fixed = load.LATCH_INNER_X+load.RELEASE_PADDLE_GAP
+            for y in (load.TAIL_END+.3, load.TAIL_END+.9, load.TAIL_END+1.5):
+                for x in (load.LATCH_OUTER_X+.05, load.LATCH_INNER_X-.05, fixed+.05):
+                    material = load.handed(Pos(x, y, 1.3)*Box(.04, .1, 2.4), side)
+                    self.assertAlmostEqual(common_volume(carrier, material), material.volume, places=7)
+                for x in (load.LATCH_OUTER_X-.05, load.LATCH_INNER_X+.05, fixed-.05):
+                    air = load.handed(Pos(x, y, 1.3)*Box(.02, .1, 2.4), side)
+                    self.assertLess(common_volume(carrier, air), 1e-8)
+            # These were inside the old slot extending into the divider.
+            for y in (-10.6, -10.0, -9.3):
+                filled = load.handed(Pos(-5.1, y, 1.3)*Box(.2, .2, 2.4), side)
+                self.assertAlmostEqual(common_volume(carrier, filled), filled.volume, places=6)
+            # The arm and frame share one outside line across the root;
+            # no curved shoulder or tapered pad projects from that line.
+            for y in (load.LATCH_ROOT_Y-.3, load.LATCH_ROOT_Y+.1,
+                      load.LATCH_ROOT_Y+.4, load.LATCH_ROOT_Y+.8):
+                material = load.handed(Pos(load.LATCH_OUTER_X+.04, y, 1.3)*Box(.04, .06, 2.4), side)
+                air = load.handed(Pos(load.LATCH_OUTER_X-.04, y, 1.3)*Box(.04, .06, 2.4), side)
+                self.assertAlmostEqual(common_volume(carrier, material), material.volume, places=7)
+                self.assertLess(common_volume(carrier, air), 1e-8)
+            # The lower magnet stop sits inward of this face rather than
+            # making a small foot at the end of the straight cap edge.
+            edge = load.handed(Pos(fixed+.1, -15.85, .1)*Box(.04, .1, .1), side)
+            self.assertLess(common_volume(carrier, edge), 1e-8)
+
     def test_upper_catches_grow_at_45_degrees_without_flat_overhangs(self):
         for half, side in product((18.5, 29.49), (-1, 1)):
             carrier = load.make_carrier(half, side=side)
@@ -116,7 +170,7 @@ class CarrierTests(unittest.TestCase):
                 # The main cap still covers the peaked entrance. Its
                 # negative-X corner is now the independently moving latch.
                 opening = load.handed(load.depth_prism(profile, -clip.WIDTH/2+.4, -clip.WIDTH/2+.5), side)
-                fixed_cap = Pos(-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+load.RELEASE_PADDLE_GAP,
+                fixed_cap = Pos(load.LATCH_INNER_X+load.RELEASE_PADDLE_GAP,
                                 -30, -.1)*Box(20, 60, 4, align=(Align.MIN, Align.MIN, Align.MIN))
                 covered = opening & fixed_cap
                 self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
@@ -183,7 +237,7 @@ class CarrierTests(unittest.TestCase):
         for half, wall, side in product((w/2 for w in widths), (2.2, 2.4, 3.0), (-1, 1)):
             with self.subTest(half_width=half, back_wall=wall, side=side):
                 insert = load.make_carrier(half, wall, side=side, open_back=True)
-                cap = Pos(-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+load.RELEASE_PADDLE_GAP,
+                cap = Pos(load.LATCH_INNER_X+load.RELEASE_PADDLE_GAP,
                           -30, -.1)*Box(20, 60, 4, align=(Align.MIN, Align.MIN, Align.MIN))
                 covered = load.handed(opening & cap, side)
                 self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
@@ -202,21 +256,24 @@ class CarrierTests(unittest.TestCase):
             link = load.handed(Pos(38, load.TAIL_END+.4, 1.4)*Box(2, .4, 2.8), side)
             self.assertLess(common_volume(insert, link), 1e-6)
 
-    def test_buried_latch_can_flex_with_the_magnets_loaded(self):
+    def test_buried_latch_has_clearance_from_the_seated_magnets(self):
         half = load.CARRIER_HEIGHT/2
-        region = Pos(-half-load.LATCH_REACH-.1, load.LATCH_START+.6, -.1)*Box(
-            load.LATCH_BEAM+load.LATCH_REACH+.1, load.LATCH_LENGTH+.4,
+        low = -half-load.LATCH_REACH-.1
+        high = load.LATCH_INNER_X
+        region = Pos(low, load.TAIL_END-.1, -.1)*Box(
+            high-low, load.LATCH_ROOT_Y-load.TAIL_END+.1,
             load.CARRIER_THICKNESS+.2, align=(Align.MIN, Align.MIN, Align.MIN))
-        flex = load.LATCH_REACH-(load.CHANNEL_HALF_HEIGHT-half)
         for width, side in product((18.5, 29.49), (-1, 1)):
             carrier = load.make_carrier(width, side=side, open_back=width > 18.5)
             arm = carrier & load.handed(region, side)
-            released = Pos(flex, 0, load.INSTALL_Z)*arm
+            installed = Pos(0, 0, load.INSTALL_Z)*arm
             port = load.release_opening(0, side)
             self.assertGreater(common_volume(port, Pos(0, 0, load.INSTALL_Z)*arm), .01)
             for magnet in load.magnets(0, side):
-                self.assertLess(common_volume(released, magnet), 1e-6)
-                self.assertGreaterEqual(released.distance_to(magnet), .14)
+                # Complete bent-arm travel is checked in the removable-tray
+                # tests; a rigid translation is not its release motion.
+                self.assertLess(common_volume(installed, magnet), 1e-6)
+                self.assertGreaterEqual(installed.distance_to(magnet), .3)
                 self.assertLess(common_volume(port, magnet), 1e-6)
 
 

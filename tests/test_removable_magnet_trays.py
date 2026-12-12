@@ -26,9 +26,11 @@ def volume_common(first, second):
 
 def flex_region():
     half = loading.CARRIER_HEIGHT/2
-    root = loading.LATCH_START+.6+loading.LATCH_LENGTH+.4
-    return Pos(-half-loading.LATCH_REACH-.2, loading.TAIL_END-.1, -.1)*Box(
-        loading.LATCH_BEAM+loading.LATCH_REACH+.2, root-loading.TAIL_END+.1,
+    root = loading.LATCH_ROOT_Y
+    low = -half-loading.LATCH_REACH-.2
+    high = loading.LATCH_INNER_X
+    return Pos(low, loading.TAIL_END-.1, -.1)*Box(
+        high-low, root-loading.TAIL_END+.1,
         loading.CARRIER_THICKNESS+.2, align=(Align.MIN, Align.MIN, Align.MIN))
 
 
@@ -43,7 +45,7 @@ def solid(shape, travel=0):
     if travel:
         # A tip-loaded cantilever, with force applied at the paddle centre.
         # Subdivide before warping so the long arm actually curves.
-        root = loading.LATCH_START+.6+loading.LATCH_LENGTH+.4
+        root = loading.LATCH_ROOT_Y
         length = root-(loading.TAIL_END+loading.MOUTH_LENGTH/2)
         def bend(vertices):
             result = vertices.copy()
@@ -57,7 +59,7 @@ def solid(shape, travel=0):
 def blade(side, travel=0):
     # Insert from the side along Y and push directly in +X. Blade width
     # lies across plate depth Z; the end-cap corner moves with the arm.
-    right = -loading.CARRIER_HEIGHT/2+loading.LATCH_BEAM-loading.RELEASE_PADDLE_WIDTH+travel
+    right = loading.LATCH_OUTER_X+travel
     tip_y = loading.TAIL_END+loading.MOUTH_LENGTH/2
     return loading.handed(Pos(
         right-loading.RELEASE_TOOL_THICKNESS, -35, loading.INSTALL_Z+.5)*Box(
@@ -97,7 +99,8 @@ class RemovableTrayTests(unittest.TestCase):
             carrier = loading.make_carrier(side=side)
             probes = (
                 Pos(-half+.04, loading.LATCH_START+2.4, 1.3)*Box(.04, .3, 2.6),
-                Pos(-half-loading.LATCH_REACH+.04, loading.LATCH_START+2.4, 1.3)*Box(.04, .3, 2.6),
+                Pos(-half-.44, loading.LATCH_TOOTH_START_Y+.1, 1.3)*Box(.04, .05, 2.6),
+                Pos(-half-.54, loading.LATCH_TOOTH_START_Y+.1, 1.3)*Box(.04, .05, 2.6),
                 Pos(-half+.3, loading.TAIL_END+.4, 1.3)*Box(.4, .3, 2.6),
                 Pos(-half+.3, loading.TAIL_END+1.3, 1.3)*Box(.4, .3, 2.6),
             )

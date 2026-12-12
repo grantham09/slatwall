@@ -23,21 +23,28 @@ PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
 CARRIER_HEIGHT = clip.MAGNET_LENGTH+2.4
 CHANNEL_HALF_HEIGHT = CARRIER_HEIGHT/2+.2
 INSTALL_Z = BACKING
-MAGNET_SEAT_Z = .3
 STOP_THICKNESS = .2
-CATCH_UNDERSIDE = CARRIER_THICKNESS-.2  # Contact height at the nominal magnet edge.
-MAGNET_CATCH_BEAM = .8
-MAGNET_CATCH_REACH = .25
-MAGNET_CATCH_LENGTH = 5.6
+STOP_POSITIONS_X = (-3.8, 4.2)  # Inset the latch-side stop from the straight cap edge.
+CATCH_UNDERSIDE = CARRIER_THICKNESS-.3  # 0.1 mm total vertical magnet clearance.
+MAGNET_SEAT_Z = (STOP_THICKNESS+CATCH_UNDERSIDE-clip.MAGNET_THICKNESS)/2
+MAGNET_CATCH_REACH = .3
+MAGNET_TAB_LENGTH = 3.2
+MAGNET_TAB_OFFSET = 1.0
 CENTER_SPINE_WIDTH = 2.8
 CHANNEL_END = -CENTER_SPINE_WIDTH/2
 CARRIER_END = CHANNEL_END-.2
 TAIL_END = -clip.WIDTH/2
-WINDOW_SIZE = (clip.MAGNET_LENGTH+.2, clip.MAGNET_WIDTH+.2)
+WINDOW_SIZE = (clip.MAGNET_LENGTH+.1, clip.MAGNET_WIDTH+.1)
+WINDOW_CORNER_RADIUS = .1
+MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
+LEFT_MAGNET_Y = tuple(y for y in MAGNET_Y if y < 0)
 LATCH_BEAM = .8
-LATCH_LENGTH = 8.5
-LATCH_REACH = .4
-LATCH_RELIEF = .6
+LATCH_REACH = .6
+LATCH_TRAILING_REACH = .4
+LATCH_CHANNEL_CLEARANCE = .06
+LATCH_OUTER_X = -CHANNEL_HALF_HEIGHT+LATCH_CHANNEL_CLEARANCE
+LATCH_INNER_X = LATCH_OUTER_X+LATCH_BEAM
+LATCH_ROOT_Y = LEFT_MAGNET_Y[0]+WINDOW_SIZE[1]/2-WINDOW_CORNER_RADIUS
 # Keep the pocket in the same place as the previously exported clip bodies.
 LATCH_POCKET_OUTSET = .65
 MOUTH_LENGTH = .8
@@ -45,14 +52,15 @@ MOUTH_OVERLAP = .6
 MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
 LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
-LATCH_TOOTH_FLAT = .8
-RELEASE_PADDLE_WIDTH = 1.0
-RELEASE_PADDLE_GAP = .55
-RELEASE_TRAVEL = .45  # Input at the end-cap paddle, not rigid tooth translation.
+LATCH_TOOTH_START_Y = LATCH_START+1.9
+LATCH_TOOTH_LENGTH = .8
+RELEASE_PADDLE_GAP = .9
+RELEASE_TRAVEL = .8  # Input at the end-cap paddle, not rigid tooth translation.
 RELEASE_WELL_WIDTH = 2.4
 RELEASE_WELL_HEIGHT = 1.9
 RELEASE_ROOF_BRIDGE = 1.0
 RELEASE_MAGNET_WEB = .8
+RELEASE_WINDOW_HALF_LENGTH = clip.MAGNET_LENGTH/2+.1  # Preserve existing wallet wells.
 RELEASE_WELL_FLOOR = BACKING+.6
 RELEASE_TOOL_WIDTH = 1.5
 RELEASE_TOOL_THICKNESS = .4
@@ -63,8 +71,6 @@ ACCESS_EDGE_RADIUS = .6
 DEEP_ACCESS_EDGE_RADIUS = .25
 FIT_TEST_ROWS = (12.0, 34.0)
 FIT_TEST_HEIGHT = 48.0
-MAGNET_Y = (-13.5, -5.1, 5.1, 13.5)
-LEFT_MAGNET_Y = tuple(y for y in MAGNET_Y if y < 0)
 
 
 def handed(shape, side):
@@ -122,7 +128,7 @@ def release_opening(row, side=-1):
     retain the lower channel wall. Release is actuated directly at the
     tray's movable end-cap corner, through the side loading entrance.
     """
-    inner = -WINDOW_SIZE[0]/2-RELEASE_MAGNET_WEB
+    inner = -RELEASE_WINDOW_HALF_LENGTH-RELEASE_MAGNET_WEB
     outer = inner-RELEASE_WELL_HEIGHT
     half, bridge = RELEASE_WELL_WIDTH/2, RELEASE_ROOF_BRIDGE/2
     shoulder = inner-(half-bridge)
@@ -244,34 +250,23 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
     """A short two-magnet frame with its entrance cap at the clip edge."""
     start = TAIL_END
     half = CARRIER_HEIGHT/2
-    beam_inner = -half+LATCH_BEAM
-    frame = Pos(0, (start+CARRIER_END)/2)*extrude(
-        RectangleRounded(CARRIER_HEIGHT, CARRIER_END-start, .3),
+    # Align the frame's outside edge with the latch rail so their junction
+    # needs neither a curved shoulder nor a tapered joining pad.
+    frame_min_x = min(-half, LATCH_OUTER_X)
+    frame = Pos((frame_min_x+half)/2, (start+CARRIER_END)/2)*extrude(
+        RectangleRounded(half-frame_min_x, CARRIER_END-start, .3),
         amount=CARRIER_THICKNESS)
     head = depth_prism(mouth_profile(back_wall, False), start, start+MOUTH_LENGTH)
     frame = frame.fuse(head)
     cut_height = max(CARRIER_THICKNESS, back_wall-BACKING, CHANNEL_DEPTH)+.2
     for y in LEFT_MAGNET_Y:
         frame -= Pos(0, y, -.1)*extrude(
-            RectangleRounded(*WINDOW_SIZE, .2), amount=CARRIER_THICKNESS+.2)
-        # Diagonal fingers flex in the bed plane. The upper catches grow
-        # inward at 45 degrees and keep a ledge at 0.2 mm layer centres.
-        span = MAGNET_CATCH_LENGTH+.4
+            RectangleRounded(*WINDOW_SIZE, WINDOW_CORNER_RADIUS), amount=CARRIER_THICKNESS+.2)
+        # Broad retaining tabs grow at 45 degrees from solid crossbars.
+        # Omit the old finger reliefs so the rear edge and middle divider
+        # remain continuous.
         for sign in (-1, 1):
             edge = WINDOW_SIZE[1]/2
-            outer = sign*(edge+MAGNET_CATCH_BEAM)
-            end = outer+sign*.4
-            if sign > 0 and CARRIER_END-(y+end) < .8:
-                end = CARRIER_END-y+.1
-            if sign < 0 and y+end-TAIL_END < .8:
-                end = TAIL_END-y-.1
-            frame -= Pos(-span/2, y+min(outer, end), -.1)*Box(
-                span, abs(end-outer), CARRIER_THICKNESS+.2,
-                align=(Align.MIN, Align.MIN, Align.MIN))
-            free = span/2-.4 if sign > 0 else -span/2
-            frame -= Pos(free, y+(edge-.2 if sign > 0 else -edge-MAGNET_CATCH_BEAM), -.1)*Box(
-                .4, MAGNET_CATCH_BEAM+.2, CARRIER_THICKNESS+.2,
-                align=(Align.MIN, Align.MIN, Align.MIN))
             ramp_start = CATCH_UNDERSIDE-(edge-clip.MAGNET_WIDTH/2)
             tip_z = ramp_start+MAGNET_CATCH_REACH
             tip = (sign*(edge-MAGNET_CATCH_REACH), tip_z)
@@ -281,39 +276,43 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
                          (sign*(edge+.3), CARRIER_THICKNESS), top)
                 Bezier(top, (tip[0], (tip_z+CARRIER_THICKNESS)/2), tip)
             lip = make_face(outline.edges())
-            lip_x = span/2-.4-1.6 if sign > 0 else -span/2+.4
+            lip_x = sign*MAGNET_TAB_OFFSET-MAGNET_TAB_LENGTH/2
             frame = frame.fuse(Pos(lip_x, y, 0)*extrude(
-                Plane.YZ*lip, amount=1.6, dir=(1, 0, 0)))
+                Plane.YZ*lip, amount=MAGNET_TAB_LENGTH, dir=(1, 0, 0)))
             # Corner stops leave most of each magnet face open.
-            for x in (-4.2, 4.2):
+            for x in STOP_POSITIONS_X:
                 frame = frame.fuse(Pos(x, y+sign*(edge-.05), 0)*Box(
                     1.2, .8, STOP_THICKNESS,
                     align=(Align.CENTER, Align.CENTER, Align.MIN)))
     if tooth:
-        # Separate the long outer latch arm from the frame. Its free end
-        # continues into a movable corner of the entrance cap, so a blade
-        # can push the arm itself inward through the side loading groove.
-        frame -= Pos(beam_inner, LATCH_START+.6, -.1)*Box(
-            LATCH_RELIEF, LATCH_LENGTH+.4, cut_height,
-            align=(Align.MIN, Align.MIN, Align.MIN))
+        # One straight clearance edge replaces the stepped cap/stem cuts.
+        # Stop at the magnet opening so the middle divider stays solid.
         corner_start = -half-MOUTH_OVERLAP-MOUTH_CLEARANCE-.2
-        corner_end = beam_inner+RELEASE_PADDLE_GAP
+        corner_end = LATCH_INNER_X+RELEASE_PADDLE_GAP
         frame -= Pos(corner_start, start-.1, -.1)*Box(
-            corner_end-corner_start, LATCH_START+1-start+.1, cut_height,
+            corner_end-corner_start, LATCH_ROOT_Y-start+.1, cut_height,
             align=(Align.MIN, Align.MIN, Align.MIN))
-        paddle = Pos(beam_inner-RELEASE_PADDLE_WIDTH/2, start+MOUTH_LENGTH/2)*extrude(
-            RectangleRounded(RELEASE_PADDLE_WIDTH, MOUTH_LENGTH, .15),
-            amount=CARRIER_THICKNESS)
-        stem = Pos(-half, start+MOUTH_LENGTH-.2, 0)*Box(
-            LATCH_BEAM, LATCH_START+1.1-(start+MOUTH_LENGTH-.2), CARRIER_THICKNESS,
-            align=(Align.MIN, Align.MIN, Align.MIN))
-        frame = frame.fuse(paddle, stem)
-        bead = extrude(Polygon((-half+.2, LATCH_START+2), (-half-LATCH_REACH, LATCH_START+2),
-                               (-half-LATCH_REACH, LATCH_START+2+LATCH_TOOTH_FLAT), (-half, LATCH_START+3.6),
-                               (-half+.2, LATCH_START+3.6), align=None),
+        # The movable end is the same 0.8 mm rail as the arm: no enlarged
+        # paddle, neck or bowed transition. Only its free end is rounded.
+        outer, inner, root = LATCH_OUTER_X, LATCH_INNER_X, LATCH_ROOT_Y
+        end_radius = .1
+        with BuildLine() as rail:
+            Polyline((outer, root), (outer, start+end_radius))
+            Bezier((outer, start+end_radius), (outer, start), (outer+end_radius, start))
+            Polyline((outer+end_radius, start), (inner-end_radius, start))
+            Bezier((inner-end_radius, start), (inner, start), (inner, start+end_radius))
+            Polyline((inner, start+end_radius), (inner, root), (outer, root))
+        arm = extrude(make_face(rail.edges()), amount=CARRIER_THICKNESS, dir=(0, 0, 1))
+        frame = frame.fuse(arm)
+        front, back = LATCH_TOOTH_START_Y, LATCH_TOOTH_START_Y+LATCH_TOOTH_LENGTH
+        bead = extrude(Polygon((-half+.2, front), (-half-LATCH_REACH, front),
+                               (-half-LATCH_TRAILING_REACH, back), (-half, back+.8),
+                               (-half+.2, back+.8), align=None),
                        amount=CARRIER_THICKNESS, dir=(0, 0, 1))
         frame = frame.fuse(bead)
-    # The blind finger hold stays inside the fixed part of the entrance cap.
+    # The blind pull groove stays inside the fixed part of the entrance cap.
+    # It provides purchase for a fingernail or second blade while the side
+    # latch is held inward; it does not actuate the latch itself.
     frame -= Pos(-1.5, start-.1, .4)*Box(
         3, .4, .6, align=(Align.MIN, Align.MIN, Align.MIN))
     frame = handed(frame, side)

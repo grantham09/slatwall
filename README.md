@@ -769,8 +769,11 @@ Both recessed and closing inserts latch **inside the money-clip plate**.
 The free end of the long outer arm now continues into a **flush movable
 corner of the end cap**. A blade entering through the side loading groove
 pushes this corner directly toward the magnets, moving the locking tooth
-out of its pocket. The cap corner has a **0.55 mm travel gap** and a rounded
-edge. No tabs or handles project beyond the installed plate or tray end cap.
+out of its pocket. The movable corner is the end of the same straight
+**0.8 mm-wide rail**, with a **0.90 mm travel gap** and a rounded free end.
+The fixed cap has one straight clearance edge. The slot stops at the first
+magnet opening, leaving the middle divider solid. No tabs or handles
+project beyond the installed plate or tray end cap.
 
 To remove a tray:
 
@@ -779,18 +782,26 @@ To remove a tray:
    cap. A **1.5 mm-wide, 0.4 mm-thick** precision blade fits the modeled
    path; its width lies across the plate thickness.
 2. Push the corner **toward the magnet windows**, in the plane of the tray,
-   by about **0.45 mm**. Keep the blade against the moving corner while
+   by about **0.80 mm**. Keep the blade against the moving corner while
    using the existing blind end-cap groove to start the tray outward by
    **0.5–1 mm**. A fingernail or a second thin blade can grip that groove.
 3. Remove the release tool and continue sliding the tray out through the
    side groove. The channel wall keeps the tooth inward after it clears
    the latch pocket. Slide it back in until it snaps into place.
 
+The rectangular depression on the front cap is the blind pull groove
+used in step 2. It is **3 mm wide, 0.6 mm high and 0.3 mm deep**, giving a
+fingernail or a second thin blade purchase while the side latch is held inward.
+
 The replacement trays fit the existing side-loading clip bodies: channel,
 entrance seat and pocket dimensions remain the same. The previous face
 inspection wells remain in the bodies, but are not needed to operate the
-new corner release. Magnet positions and overall tray dimensions remain
-the same. Inserts print flat beside the wallet in PLA, including in the
+new corner release. Magnet positions and the entrance-cap dimensions remain
+the same. The larger tooth tapers from **0.6 to 0.4 mm reach**. Its arm and
+the adjoining frame share one straight outside edge, without a curved
+shoulder, tapered joining pad or stepped neck. The root ends square at
+the magnet opening.
+Inserts print flat beside the wallet in PLA, including in the
 mixed-filament version. The spring beam retains its full **0.8 × 2.6 mm**
 section, and the locking tooth is square for its full **2.6 mm** height.
 The backing remains sealed. Clearance checks use an assumed cantilever
@@ -807,30 +818,40 @@ The connector seats have been removed from both plates, restoring solid
 material between the rows all the way to the plate edges. Each tray can be
 loaded, latched and replaced independently.
 
-The row frames are **12.4 mm tall**. Nominal tooth engagement is 0.20 mm;
-the modeled paddle travel is **0.45 mm**, leaving over **0.07 mm** to a
+The row frames span **12.54 mm**, excluding the tooth and entrance cap.
+Maximum nominal tooth engagement is
+**0.40 mm**. The tooth has **0.05 mm nominal tip clearance** inside the
+existing pocket. Closing the former divider gap shortens the free arm, so
+the modeled end travel is **0.80 mm**,
+leaving over **0.07 mm** to a
 nominal loaded magnet under the assumed bend. Check release and repeated
 insertion with the fit sample and your actual printer and magnets before
 printing a complete wallet.
 
 The carrier frame is **2.6 mm thick**. Each magnet seats on **0.2 mm corner
-stops**, then clicks beneath two opposed flexible catches with curved
-entries and **45-degree undersides**. The upper tabs build inward gradually
+stops**, beneath two opposed retaining tabs with curved entries and
+**45-degree undersides**. Each tab contacts **3.2 mm** of magnet edge,
+twice the former 1.6 mm. The pocket is **10.1 × 5.1 mm**, and the 2 mm
+magnet has **0.1 mm total vertical clearance** between the stops and tabs,
+down from 0.2 mm. The upper tabs build inward gradually
 without a flat unsupported ledge; the bottom stops remain flat on the bed.
-Their walls are **0.8 mm** thick with **0.4 mm relief gaps**.
+The back edge and middle crossbars are now solid. The narrow cuts behind
+the magnet tabs and their free ends have been removed; the long outer
+latch slot and the flush release corner remain.
 The retaining ledges remain present when sliced at 0.2 mm layer height.
-The 2 mm magnet has 0.2 mm total clearance between the stops and catches.
-Press magnets in from the carrier's upper face before sliding it into place.
+Seat one magnet edge under a tab, then press the opposite edge down from
+the upper face before sliding the tray into place. The solid crossbars
+make the tabs stiffer: test one loose tray with the actual magnets first.
 
-![Magnet seating on the corner stops beneath flexible catches](docs/side_loading_snap_carrier.png)
+![Magnet seating on the corner stops beneath longer retaining tabs](docs/side_loading_snap_carrier.png)
 
 [Section through the sloped upper catch](docs/side_loading_catch_profile.png)
 
 The carriers need **2.8 mm-deep channels**, making the side-loading plates
 **4.4 mm thick** instead of 3.4 mm. The end caps on both plates are 2.8 mm deep,
 which is also the maximum print height of each flat tray.
-The catches add about 0.2 mm of plastic in
-front of each magnet, giving a minimum 1.0 mm magnet-to-money-face distance
+The tabs add about 0.3 mm of plastic in
+front of each magnet, giving a minimum 1.1 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
 the snap retention and holding strength with the fit sample and actual magnets.
 
