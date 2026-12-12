@@ -36,15 +36,19 @@ TAIL_END = -clip.WIDTH/2
 WINDOW_SIZE = (clip.MAGNET_LENGTH+.2, clip.MAGNET_WIDTH+.2)
 LATCH_BEAM = .8
 LATCH_LENGTH = 8.5
-LATCH_REACH = .45
+LATCH_REACH = .4
+LATCH_RELIEF = .6
+# Keep the pocket in the same place as the previously exported clip bodies.
+LATCH_POCKET_OUTSET = .65
 MOUTH_LENGTH = .8
 MOUTH_OVERLAP = .6
 MOUTH_CLEARANCE = .1
 PLATE_ENTRY_PLUG_LENGTH = .8
 LATCH_START = TAIL_END+PLATE_ENTRY_PLUG_LENGTH
 LATCH_TOOTH_FLAT = .8
-RELEASE_PAD_RISE = .4  # A supported 45-degree chamfer converts a face push into latch flex.
-RELEASE_TRAVEL = .3  # Clears the 0.25 mm engagement with 0.05 mm allowance.
+RELEASE_PADDLE_WIDTH = 1.0
+RELEASE_PADDLE_GAP = .55
+RELEASE_TRAVEL = .45  # Input at the end-cap paddle, not rigid tooth translation.
 RELEASE_WELL_WIDTH = 2.4
 RELEASE_WELL_HEIGHT = 1.9
 RELEASE_ROOF_BRIDGE = 1.0
@@ -87,7 +91,7 @@ def row_channel(row, side=-1):
 
 def latch_pocket(row, side=-1):
     """The tooth catches inside the money-clip plate, behind its face skin."""
-    cut = Pos(row-CARRIER_HEIGHT/2-LATCH_REACH-.2, LATCH_START+1.8, BACKING)*Box(
+    cut = Pos(row-CARRIER_HEIGHT/2-LATCH_POCKET_OUTSET, LATCH_START+1.8, BACKING)*Box(
         .8, 2.0, CHANNEL_DEPTH, align=(Align.MIN, Align.MIN, Align.MIN))
     return handed(cut, side)
 
@@ -110,11 +114,12 @@ def mouth_seat(row, half_width, *, open_back=False, back_wall=2.4, side=-1):
 
 
 def release_opening(row, side=-1):
-    """Recessed blade well reaches the tooth's sloped release pad.
+    """Retain the face inspection well used by existing clip bodies.
 
     Its shoulders close at 45 degrees in the upright plate; the final
     bridge is only 1 mm. Keep a 0.8 mm ligament to the magnet window and
-    retain the lower channel wall so the tooth stays depressed as it exits.
+    retain the lower channel wall. Release is actuated directly at the
+    tray's movable end-cap corner, through the side loading entrance.
     """
     inner = -WINDOW_SIZE[0]/2-RELEASE_MAGNET_WEB
     outer = inner-RELEASE_WELL_HEIGHT
@@ -281,26 +286,30 @@ def make_carrier(half_width=clip.WIDTH/2, back_wall=2.4, *, tooth=True, side=-1,
                     1.2, .8, STOP_THICKNESS,
                     align=(Align.CENTER, Align.CENTER, Align.MIN)))
     if tooth:
-        # Each independent tray has a spring arm and tooth concealed
-        # inside its money-clip channel.
+        # Separate the long outer latch arm from the frame. Its free end
+        # continues into a movable corner of the entrance cap, so a blade
+        # can push the arm itself inward through the side loading groove.
         frame -= Pos(beam_inner, LATCH_START+.6, -.1)*Box(
-            .4, LATCH_LENGTH+.4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
-        frame -= Pos(-half-.8, LATCH_START+.6, -.1)*Box(
-            LATCH_BEAM+1.2, .4, cut_height, align=(Align.MIN, Align.MIN, Align.MIN))
+            LATCH_RELIEF, LATCH_LENGTH+.4, cut_height,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        corner_start = -half-MOUTH_OVERLAP-MOUTH_CLEARANCE-.2
+        corner_end = beam_inner+RELEASE_PADDLE_GAP
+        frame -= Pos(corner_start, start-.1, -.1)*Box(
+            corner_end-corner_start, LATCH_START+1-start+.1, cut_height,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        paddle = Pos(beam_inner-RELEASE_PADDLE_WIDTH/2, start+MOUTH_LENGTH/2)*extrude(
+            RectangleRounded(RELEASE_PADDLE_WIDTH, MOUTH_LENGTH, .15),
+            amount=CARRIER_THICKNESS)
+        stem = Pos(-half, start+MOUTH_LENGTH-.2, 0)*Box(
+            LATCH_BEAM, LATCH_START+1.1-(start+MOUTH_LENGTH-.2), CARRIER_THICKNESS,
+            align=(Align.MIN, Align.MIN, Align.MIN))
+        frame = frame.fuse(paddle, stem)
         bead = extrude(Polygon((-half+.2, LATCH_START+2), (-half-LATCH_REACH, LATCH_START+2),
                                (-half-LATCH_REACH, LATCH_START+2+LATCH_TOOTH_FLAT), (-half, LATCH_START+3.6),
                                (-half+.2, LATCH_START+3.6), align=None),
                        amount=CARRIER_THICKNESS, dir=(0, 0, 1))
         frame = frame.fuse(bead)
-        # Chamfer only the protruding tooth. The 0.8 mm spring beam retains
-        # its full height, and the square lower tooth still locks positively.
-        outer = -half-LATCH_REACH
-        pad_cut = depth_prism([(outer-.2, CARRIER_THICKNESS-RELEASE_PAD_RISE-.2),
-                               (outer+RELEASE_PAD_RISE+.2, CARRIER_THICKNESS+.2),
-                               (outer-.2, CARRIER_THICKNESS+.2)],
-                              LATCH_START+1.8, LATCH_START+3.8)
-        frame -= pad_cut
-    # A blind finger hold leaves a solid wall behind the whole loading port.
+    # The blind finger hold stays inside the fixed part of the entrance cap.
     frame -= Pos(-1.5, start-.1, .4)*Box(
         3, .4, .6, align=(Align.MIN, Align.MIN, Align.MIN))
     frame = handed(frame, side)
@@ -379,6 +388,10 @@ def main():
         assembly.AddComponent(mesh, mesher.wrapper.GetIdentityTransform())
     mesher.model.AddBuildItem(assembly, mesher.wrapper.GetIdentityTransform())
     mesher.write(args.output/'side_loading_fit_test.3mf')
+    for side, name in ((-1, 'left'), (1, 'right')):
+        tray_mesh = Mesher()
+        tray_mesh.add_shape(make_carrier(side=side), linear_deflection=.01)
+        tray_mesh.write(args.output/f'magnet_tray_{name}.stl')
     print(f'Fit test exported to {args.output}; use eight 10 x 5 x 2 mm magnets.')
 
 

@@ -754,48 +754,57 @@ at least **0.8 mm between the rows** rather than merging the two openings.
 
 ![Wallet loading exit before and after rounding only the outside corner](docs/wallet_loading_corner_rounding.png)
 
-**Peaked end caps** fill the plate entrances and seat in shallow rebates;
-0.1 mm fit seams remain. Blind finger holds leave a solid wall behind the ports.
-Each two-magnet tray has its own **0.8 mm-thick, 8.5 mm-long latch arm**.
+**Peaked end caps** close the main plate entrances and seat in shallow rebates;
+their fixed edges retain 0.1 mm fit seams. Blind finger holds keep a solid
+wall behind the grip recesses.
+Each two-magnet tray has its own **0.8 mm-thick latch arm**.
 Both recessed and closing inserts latch **inside the money-clip plate**.
-The plate skin conceals every tray's flex reliefs. Each latch now has a
-**recessed 1.9 × 2.4 mm release well** on the money-facing surface and a
-**45-degree press pad** on its tooth. A face push on the pad cams the latch
-inward, rather than pressing on the flat top of the spring. The pad sits
-nominally 0.6 mm below the money face. No tabs or handles project beyond
-the installed plate or tray end cap.
+The free end of the long outer arm now continues into a **flush movable
+corner of the end cap**. A blade entering through the side loading groove
+pushes this corner directly toward the magnets, moving the locking tooth
+out of its pocket. The cap corner has a **0.55 mm travel gap** and a rounded
+edge. No tabs or handles project beyond the installed plate or tray end cap.
 
 To remove a tray:
 
-1. Open the clip and place a small flathead screwdriver or thin metal blade
-   on the sloped pad in its release well. A **1.5 mm-wide, 0.4 mm-thick**
-   precision blade fits the modeled tool path.
-2. Press into the plate while using the existing blind end-cap groove to
-   start the tray outward by about **0.5–1 mm**. A fingernail or a second
-   thin blade can grip that groove.
+1. Open the clip. Slide a small flathead screwdriver or thin metal blade
+   through the side loading groove, beside the movable corner of the tray
+   cap. A **1.5 mm-wide, 0.4 mm-thick** precision blade fits the modeled
+   path; its width lies across the plate thickness.
+2. Push the corner **toward the magnet windows**, in the plane of the tray,
+   by about **0.45 mm**. Keep the blade against the moving corner while
+   using the existing blind end-cap groove to start the tray outward by
+   **0.5–1 mm**. A fingernail or a second thin blade can grip that groove.
 3. Remove the release tool and continue sliding the tray out through the
    side groove. The channel wall keeps the tooth inward after it clears
    the latch pocket. Slide it back in until it snaps into place.
 
-Use the updated plate wells and chamfered trays together for the face-push
-release. The tray outline, magnet positions and flush end caps retain their
-dimensions. Inserts still print flat beside the wallet in PLA, including
-in the mixed-filament version. The spring beam retains its full **0.8 ×
-2.6 mm** section; the square lower **2.2 mm** of the tooth still locks in
-the pocket. The backing remains sealed, and the well keeps **0.8 mm** to
-the magnet window.
+The replacement trays fit the existing side-loading clip bodies: channel,
+entrance seat and pocket dimensions remain the same. The previous face
+inspection wells remain in the bodies, but are not needed to operate the
+new corner release. Magnet positions and overall tray dimensions remain
+the same. Inserts print flat beside the wallet in PLA, including in the
+mixed-filament version. The spring beam retains its full **0.8 × 2.6 mm**
+section, and the locking tooth is square for its full **2.6 mm** height.
+The backing remains sealed. Clearance checks use an assumed cantilever
+bend; release force and printed tolerances still need a fit-test print.
 
-![Recessed tool well and the press-to-release tray latch](docs/magnet_tray_release.png)
+For an existing wallet, print just the replacement [left tray](models/magnet_tray_left.stl)
+and [right tray](models/magnet_tray_right.stl); each jaw uses two of each.
+The fit-test command also exports these individual STL files.
+
+![Direct blade contact on the flush end-cap corner connected to the latch arm](docs/magnet_tray_release.png)
 
 The trays print separately and flat on the bed, without connecting bridges.
 The connector seats have been removed from both plates, restoring solid
 material between the rows all the way to the plate edges. Each tray can be
 loaded, latched and replaced independently.
 
-The row frames are **12.4 mm tall**. Nominal tooth engagement is 0.25 mm;
-the modeled release travel is **0.30 mm**, leaving **0.10 mm** to a nominal
-loaded magnet. Check release and repeated insertion with the fit sample
-and your actual printer and magnets before printing a complete wallet.
+The row frames are **12.4 mm tall**. Nominal tooth engagement is 0.20 mm;
+the modeled paddle travel is **0.45 mm**, leaving over **0.07 mm** to a
+nominal loaded magnet under the assumed bend. Check release and repeated
+insertion with the fit sample and your actual printer and magnets before
+printing a complete wallet.
 
 The carrier frame is **2.6 mm thick**. Each magnet seats on **0.2 mm corner
 stops**, then clicks beneath two opposed flexible catches with curved

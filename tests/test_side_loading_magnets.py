@@ -104,17 +104,20 @@ class CarrierTests(unittest.TestCase):
                     stop = load.handed(Pos(x, y+sign*2.55, .1)*Box(.1, .1, .1), side)
                     self.assertAlmostEqual(common_volume(carrier, stop), stop.volume, places=7)
 
-    def test_solid_caps_cover_the_entire_loading_aperture(self):
+    def test_caps_cover_the_loading_aperture_except_the_release_corner(self):
         for half_width, open_back in ((18.5, False), (29.49, True)):
             height = load.CHANNEL_DEPTH
             h = load.CHANNEL_HALF_HEIGHT
             profile = [(-h, 0), (h, 0), (h+height/2, height/2), (h, height), (-h, height)]
             for side in (-1, 1):
                 insert = load.make_carrier(half_width, side=side, open_back=open_back)
-                # Beyond the blind finger recess and before the latch's
-                # relief, the end cap closes the whole aperture silhouette.
+                # The main cap still covers the peaked entrance. Its
+                # negative-X corner is now the independently moving latch.
                 opening = load.handed(load.depth_prism(profile, -clip.WIDTH/2+.4, -clip.WIDTH/2+.5), side)
-                self.assertAlmostEqual(common_volume(insert, opening), opening.volume, places=5)
+                fixed_cap = Pos(-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+load.RELEASE_PADDLE_GAP,
+                                -30, -.1)*Box(20, 60, 4, align=(Align.MIN, Align.MIN, Align.MIN))
+                covered = opening & fixed_cap
+                self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
 
     def test_open_wallet_guides_are_symmetric_smooth_and_self_supporting(self):
         for wall in (2.2, 2.4, 3.0):
@@ -178,7 +181,9 @@ class CarrierTests(unittest.TestCase):
         for half, wall, side in product((w/2 for w in widths), (2.2, 2.4, 3.0), (-1, 1)):
             with self.subTest(half_width=half, back_wall=wall, side=side):
                 insert = load.make_carrier(half, wall, side=side, open_back=True)
-                covered = load.handed(opening, side)
+                cap = Pos(-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+load.RELEASE_PADDLE_GAP,
+                          -30, -.1)*Box(20, 60, 4, align=(Align.MIN, Align.MIN, Align.MIN))
+                covered = load.handed(opening & cap, side)
                 self.assertAlmostEqual(common_volume(insert, covered), covered.volume, places=5)
 
     def test_each_tray_has_spring_reliefs_and_stops_at_the_clip_edge(self):
@@ -186,8 +191,8 @@ class CarrierTests(unittest.TestCase):
             insert = Pos(row, 0, 0)*load.make_carrier(side=side)
             slit = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.2,
                                    load.LATCH_START+1.2, 1.3)*Box(.08, .2, 2.4), side)
-            cross = load.handed(Pos(row-load.CARRIER_HEIGHT/2+.4,
-                                    load.LATCH_START+.8, 1.3)*Box(.1, .1, 2.4), side)
+            cross = load.handed(Pos(row-load.CARRIER_HEIGHT/2+load.LATCH_BEAM+.25,
+                                    load.TAIL_END+.4, 1.3)*Box(.1, .1, 2.4), side)
             for relief in (slit, cross):
                 self.assertLess(common_volume(insert, relief), 1e-8)
             outside = load.handed(Pos(38, -clip.WIDTH/2-5, 1.6)*Box(40, 9.8, 3.2), side)
