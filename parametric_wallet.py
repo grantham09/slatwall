@@ -360,8 +360,13 @@ class WalletBuild:
     clip_style: str = 'none'
 
     @property
+    def wallet_parts(self):
+        """The wallet and clip assembly, excluding loose side-loading trays."""
+        return [self.case, self.lifter, *self.extras, *self.caps]
+
+    @property
     def parts(self):
-        return [self.case, self.lifter, *self.extras, *self.caps, *self.carriers]
+        return [*self.wallet_parts, *self.carriers]
 
     def inspection(self, angle=None, cards=False):
         p = self.parameters
@@ -968,36 +973,53 @@ def export_retention_sample(p, output):
     return sample, report
 
 
-def export_design(p, clip_style, output):
+def export_print_parts(wallet, output):
+    """Write separate wallet/tray print files without moving any components."""
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    wallet = make_wallet(p, clip_style)
-    layout = Compound(children=[deepcopy(s) for s in wallet.parts])
-    export_step(layout, output/'wallet_print.step')
-    export_step(wallet.inspection(angle=0, cards=True), output/'wallet_stowed.step')
-    export_step(wallet.inspection(cards=True), output/'wallet_raised.step')
-    mesher = Mesher()
-    mesher.add_shape(wallet.parts, linear_deflection=.01)
-    iterator, items = mesher.model.GetBuildItems(), []
-    while iterator.MoveNext():
-        items.append(iterator.GetCurrent())
-    for item in items:
-        mesher.model.RemoveBuildItem(item)
-    assembly = mesher.model.AddComponentsObject()
+    p = wallet.parameters
     tracker_label = ' + fixed tracker' if p.tracker_slot else ''
-    assembly.SetName(f'Native wallet - {p.card_count} cards - {clip_style} clip{tracker_label}')
-    for mesh in mesher.meshes:
-        assembly.AddComponent(mesh, mesher.wrapper.GetIdentityTransform())
-    mesher.model.AddBuildItem(assembly, mesher.wrapper.GetIdentityTransform())
-    mesher.write(output/'wallet_print.3mf')
-    for material, shapes in (
-        ('pla', [s for s in wallet.parts if not s.label.startswith('TPU')]),
-        ('tpu', [s for s in wallet.parts if s.label.startswith('TPU')]),
+    exports = {}
+    for stem, shapes, label in (
+        ('wallet_print', wallet.wallet_parts,
+         f'Native wallet - {p.card_count} cards - {wallet.clip_style} clip{tracker_label}'),
+        ('magnet_trays', wallet.carriers, f'Native wallet magnet trays - {len(wallet.carriers)} PLA parts'),
+    ):
+        if not shapes:
+            for suffix in ('.step', '.3mf', '.stl'):
+                (output/f'{stem}{suffix}').unlink(missing_ok=True)
+            continue
+        layout = Compound(children=[deepcopy(s) for s in shapes])
+        export_step(layout, output/f'{stem}.step')
+        mesher = Mesher()
+        mesher.add_shape(shapes, linear_deflection=.01)
+        iterator, items = mesher.model.GetBuildItems(), []
+        while iterator.MoveNext():
+            items.append(iterator.GetCurrent())
+        for item in items:
+            mesher.model.RemoveBuildItem(item)
+        assembly = mesher.model.AddComponentsObject()
+        assembly.SetName(label)
+        for mesh in mesher.meshes:
+            assembly.AddComponent(mesh, mesher.wrapper.GetIdentityTransform())
+        mesher.model.AddBuildItem(assembly, mesher.wrapper.GetIdentityTransform())
+        mesher.write(output/f'{stem}.3mf')
+        exports[stem] = {'3mf': f'{stem}.3mf', 'step': f'{stem}.step',
+                         'parts': [s.label for s in shapes]}
+    for stem, shapes, group, key in (
+        ('wallet_pla', [s for s in wallet.wallet_parts if not s.label.startswith('TPU')],
+         'wallet_print', 'pla_stl'),
+        ('wallet_tpu', [s for s in wallet.wallet_parts if s.label.startswith('TPU')],
+         'wallet_print', 'tpu_stl'),
+        ('magnet_trays', wallet.carriers, 'magnet_trays', 'stl'),
     ):
         if shapes:
             material_mesh = Mesher()
             material_mesh.add_shape(shapes, linear_deflection=.01)
-            material_mesh.write(output/f'wallet_{material}.stl')
+            material_mesh.write(output/f'{stem}.stl')
+            exports[group][key] = f'{stem}.stl'
+        else:
+            (output/f'{stem}.stl').unlink(missing_ok=True)
     # Remove only our generated per-part exports so a previous button stand
     # cannot linger when this directory is regenerated with fewer parts.
     for old_part in output.glob('part_[0-9][0-9].stl'):
@@ -1006,6 +1028,16 @@ def export_design(p, clip_style, output):
         one = Mesher()
         one.add_shape(shape, linear_deflection=.01)
         one.write(output/f'part_{i:02d}.stl')
+    return exports
+
+
+def export_design(p, clip_style, output):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    wallet = make_wallet(p, clip_style)
+    print_exports = export_print_parts(wallet, output)
+    export_step(wallet.inspection(angle=0, cards=True), output/'wallet_stowed.step')
+    export_step(wallet.inspection(cards=True), output/'wallet_raised.step')
     report = {'card_count': p.card_count, 'clip': clip_style, 'card_pitch_mm': p.card_thickness,
               'tpu_web_to_anchor_radius_mm': mixed.WEB_ROOT_RADIUS if clip_style == 'mixed' else None,
               'case_width_mm': p.outer_width, 'case_height_mm': p.height,
@@ -1096,6 +1128,7 @@ def export_design(p, clip_style, output):
                             'shared_tracker_corner_clamps': p.tracker_slot and p.top_catches,
                             'front_alignment_spring': False},
               'parts': [s.label for s in wallet.parts],
+              'print_exports': print_exports,
               'notes': ['Native build123d geometry; no wallet STL is imported.',
                         'Use slicer-generated support for the projecting thumb button as needed.',
                         'Keep both face reliefs clear; their diagonal roots share the corner bending load.',

@@ -295,33 +295,56 @@ class NativeExportTests(unittest.TestCase):
                 # button stand among the per-part STL files.
                 stale_part = output/'part_99.stl'
                 stale_part.write_text('old generated part')
-                _, report = wallet.export_design(wallet.WalletParameters(card_count=6), style, output)
-                with ZipFile(output/'wallet_print.3mf') as archive:
-                    root = ET.fromstring(archive.read('3D/3dmodel.model'))
+                for name in ('magnet_trays.3mf', 'magnet_trays.step', 'magnet_trays.stl', 'wallet_tpu.stl'):
+                    (output/name).write_text('old generated export')
+                build, report = wallet.export_design(wallet.WalletParameters(card_count=6), style, output)
                 ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
-                objects = root.findall('m:resources/m:object', ns)
-                meshes = [o for o in objects if o.find('m:mesh', ns) is not None]
-                self.assertEqual(len(meshes), 2 if style == 'none' else 12)
                 self.assertFalse(stale_part.exists())
-                self.assertEqual(len(list(output.glob('part_*.stl'))), len(meshes))
-                self.assertFalse(any('support' in o.get('name', '').lower() for o in meshes))
-                self.assertTrue(all(o.get('name') for o in meshes))
-                self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes), int(style == 'mixed'))
-                self.assertEqual(len(root.findall('m:build/m:item', ns)), 1)
-                for obj in meshes:
-                    vertices = [[float(v.get(k)) for k in ('x', 'y', 'z')]
-                                for v in obj.findall('m:mesh/m:vertices/m:vertex', ns)]
-                    triangles = [[int(v.get(k)) for k in ('v1', 'v2', 'v3')]
-                                 for v in obj.findall('m:mesh/m:triangles/m:triangle', ns)]
-                    mesh = trimesh.Trimesh(vertices=vertices, faces=triangles)
-                    self.assertTrue(mesh.is_watertight, obj.get('name'))
-                    self.assertGreater(mesh.volume, 0)
-                    expected_z = wallet.mixed.ANCHOR_BASE if (style == 'mixed' and
-                        obj.get('name') == 'PLA - Mixed money clip closing plate') else 0
-                    self.assertAlmostEqual(mesh.bounds[0, 2], expected_z, places=4)
+                self.assertEqual(len(list(output.glob('part_*.stl'))), len(build.parts))
+                for stem, shapes in (('wallet_print', build.wallet_parts), ('magnet_trays', build.carriers)):
+                    if not shapes:
+                        for suffix in ('.3mf', '.step', '.stl'):
+                            self.assertFalse((output/f'{stem}{suffix}').exists())
+                        self.assertNotIn(stem, report['print_exports'])
+                        continue
+                    with ZipFile(output/f'{stem}.3mf') as archive:
+                        root = ET.fromstring(archive.read('3D/3dmodel.model'))
+                    objects = root.findall('m:resources/m:object', ns)
+                    meshes = [o for o in objects if o.find('m:mesh', ns) is not None]
+                    self.assertEqual(len(meshes), len(shapes))
+                    self.assertEqual([o.get('name') for o in meshes], [s.label for s in shapes])
+                    self.assertEqual(report['print_exports'][stem]['parts'], [s.label for s in shapes])
+                    self.assertFalse(any('support' in o.get('name', '').lower() for o in meshes))
+                    self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes),
+                                     int(style == 'mixed' and stem == 'wallet_print'))
+                    self.assertEqual(len(root.findall('m:build/m:item', ns)), 1)
+                    for obj, shape in zip(meshes, shapes):
+                        vertices = [[float(v.get(k)) for k in ('x', 'y', 'z')]
+                                    for v in obj.findall('m:mesh/m:vertices/m:vertex', ns)]
+                        triangles = [[int(v.get(k)) for k in ('v1', 'v2', 'v3')]
+                                     for v in obj.findall('m:mesh/m:triangles/m:triangle', ns)]
+                        mesh = trimesh.Trimesh(vertices=vertices, faces=triangles)
+                        self.assertTrue(mesh.is_watertight, obj.get('name'))
+                        self.assertGreater(mesh.volume, 0)
+                        bounds = shape.bounding_box()
+                        # Rounded-edge triangulation can extend about 0.03 mm
+                        # past the nominal hinge width. Check placement against
+                        # CAD, then compare the two mesh formats more tightly.
+                        np.testing.assert_allclose(mesh.bounds, [tuple(bounds.min), tuple(bounds.max)], atol=.05)
+                        index = report['parts'].index(shape.label)
+                        individual = trimesh.load_mesh(output/f'part_{index:02d}.stl')
+                        np.testing.assert_allclose(mesh.bounds, individual.bounds, atol=2e-5)
+                    step = wallet.import_step(output/f'{stem}.step')
+                    self.assertEqual(len(step.solids()), len(shapes))
+                    self.assertTrue(all(s.is_valid for s in step.solids()))
                 pla = trimesh.load_mesh(output/'wallet_pla.stl')
                 self.assertTrue(pla.is_watertight)
-                self.assertEqual(len(pla.split(repair=False)), len(meshes)-int(style == 'mixed'))
+                self.assertEqual(len(pla.split(repair=False)), len(build.wallet_parts)-int(style == 'mixed'))
+                if build.carriers:
+                    trays = trimesh.load_mesh(output/'magnet_trays.stl')
+                    self.assertTrue(trays.is_watertight)
+                    self.assertEqual(len(trays.split(repair=False)), 8)
+                self.assertEqual((output/'wallet_tpu.stl').exists(), style == 'mixed')
                 self.assertEqual(report['card_count'], 6)
                 self.assertIn('quadratic', report['lifter_profile'])
                 self.assertEqual(report['lifter_profile_tolerance_mm'], wallet.CAM_PROFILE_TOLERANCE)

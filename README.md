@@ -901,15 +901,30 @@ Six-card examples ready to import as one assembly:
 - [Wallet with the hinged clip](models/parametric_wallet_6_cards_hinged.3mf)
 - [Wallet with the mixed-filament clip](models/parametric_wallet_6_cards_mixed.3mf)
 
+Print the [eight loose magnet trays](models/magnet_trays.3mf) separately for
+either clip style, with or without the tracker slot. Each wallet needs
+four left trays and four right trays; they are all PLA.
+
 Exports go to `output/parametric_wallet/<count>_cards_<clip>/`. They include
-`wallet_print.3mf`, aligned `wallet_pla.stl` and optional `wallet_tpu.stl`,
-`wallet_print.step`, inspection-only `wallet_stowed.step` and
+two separate print exports when a side-loading clip is selected:
+
+- `wallet_print.3mf` and `wallet_print.step`: wallet, card lifter and clip
+  assembly, with **four parts** and no loose trays. The aligned
+  `wallet_pla.stl` and optional `wallet_tpu.stl` contain only this assembly.
+- `magnet_trays.3mf`, `magnet_trays.step` and `magnet_trays.stl`: the
+  **eight loose PLA trays**, kept flat in their existing print layout.
+
+The directory also contains inspection-only `wallet_stowed.step` and
 `wallet_raised.step` with dummy cards, individual part STLs and
-`wallet_report.json`. Import the printing 3MF as one assembly and preserve
-its part positions. Assign the one named
+`wallet_report.json`. The report lists the parts in each print export.
+Import the wallet printing 3MF as one assembly and preserve its part
+positions. Print the trays from their separate file. Assign the one named
 TPU flexure to TPU 95A in the mixed version; everything else is PLA.
-The two clip versions each contain **twelve printed parts**, including eight
-trays. The stowed and raised inspection STEP files show the installed
+The two clip versions each need **twelve printed parts** across the two
+files. A wallet without a clip has two parts and no tray export. The legacy
+`caps` option keeps its loose caps in the wallet export. Regenerating a
+directory without trays removes older generated tray files.
+The stowed and raised inspection STEP files show the installed
 carriers and sixteen magnet proxies; those magnets are excluded from printing.
 
 With `--tracker-slot`, default export directory names end in `_tracker`

@@ -323,9 +323,15 @@ class TrackerExportTests(unittest.TestCase):
             ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
             meshes = [o for o in root.findall('m:resources/m:object', ns)
                       if o.find('m:mesh', ns) is not None]
-            self.assertEqual(len(meshes), 12)
+            self.assertEqual(len(meshes), 4)
             self.assertEqual(sum(o.get('name', '').startswith('TPU') for o in meshes), 1)
             self.assertFalse(any('Inspection only' in o.get('name', '') for o in meshes))
+            with ZipFile(output/'magnet_trays.3mf') as archive:
+                trays = ET.fromstring(archive.read('3D/3dmodel.model'))
+            tray_meshes = [o for o in trays.findall('m:resources/m:object', ns)
+                           if o.find('m:mesh', ns) is not None]
+            self.assertEqual(len(tray_meshes), 8)
+            self.assertTrue(all(o.get('name', '').startswith('PLA') for o in tray_meshes))
             self.assertTrue(trimesh.load_mesh(output/'wallet_pla.stl').is_watertight)
             self.assertTrue(trimesh.load_mesh(output/'wallet_tpu.stl').is_watertight)
             self.assertTrue(report['tracker_slot']['enabled'])
