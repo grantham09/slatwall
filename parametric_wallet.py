@@ -62,7 +62,7 @@ class WalletParameters:
     button_stem_diameter: float = 3.2
     top_catches: bool = True
     catch_length: float = 24.0
-    catch_projection: float = 1.0
+    catch_projection: float = 1.4
     catch_face_gap: float = 0.3
     catch_root_run: float = 8.0
     catch_root_width: float = 1.6
@@ -1164,8 +1164,14 @@ def main(argv=None):
     parser.add_argument('--retention-fit-test', action='store_true',
                         help='Export only the upright top section to try the diagonal corner springs')
     parser.add_argument('--view', action='store_true')
-    parser.add_argument('--view-state', choices=('print', 'stowed', 'raised'), default='print')
+    parser.add_argument('--view-state', choices=('print', 'stowed', 'raised', 'trays'), default='print',
+                        help='Choose the print layout, stowed/raised wallet, or loose magnet trays')
     args = parser.parse_args(argv)
+    if args.view_state == 'trays':
+        if args.retention_fit_test:
+            parser.error('--view-state trays cannot be combined with --retention-fit-test')
+        if args.clip == 'none' or args.magnet_loading != 'side':
+            parser.error('--view-state trays requires --clip hinged or --clip mixed with side-loading magnets (the default)')
     suffix = '_tracker' if args.tracker_slot else ''
     if args.magnet_loading == 'caps' and args.clip != 'none':
         suffix += '_caps'
@@ -1178,16 +1184,20 @@ def main(argv=None):
     if args.retention_fit_test:
         _, report = export_retention_sample(p, output)
         view_file = output/'wallet_top_fit_test.step'
+        view_name = 'Wallet top-retention test'
     else:
         _, report = export_design(p, args.clip, output)
-        view_file = output/f'wallet_{args.view_state}.step'
+        if args.view_state == 'trays':
+            view_file = output/'magnet_trays.step'
+            view_name = 'Magnet trays - print layout'
+        else:
+            view_file = output/f'wallet_{args.view_state}.step'
+            view_name = f'Native wallet - {args.view_state}'
     print(json.dumps(report, indent=2))
     if args.view:
         from cad_viewer import ViewerConnectionError, show_cad
         try:
-            show_cad(import_step(view_file),
-                     names=['Wallet top-retention test' if args.retention_fit_test
-                            else f'Native wallet - {args.view_state}'])
+            show_cad(import_step(view_file), names=[view_name])
         except ViewerConnectionError as exc:
             parser.exit(1, f'Exports saved. {exc}\n')
 

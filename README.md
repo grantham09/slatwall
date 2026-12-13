@@ -543,19 +543,24 @@ more of the bending load while the thinner guide contains the card edges.
 Cards encounter a smooth, unbroken side surface through the retaining lip.
 The main case perimeter and card-mouth rims remain rounded.
 
-The rounded noses project **1.0 mm from the cavity wall**, overlapping the
-card outline by **0.5 mm per side**. Lower ramps open the corners as cards
-lift; upper curves guide cards back in. The **1 mm-radius retaining rolls**
-reach the same top plane as the case (**97.2 mm** by default). Their crowns
+The rounded noses project **1.4 mm from the cavity wall**, overlapping the
+centered card outline by **0.9 mm per side**, up from 0.5 mm. Lower ramps
+open the corners as cards lift; upper curves guide cards back in. The
+**1 mm-radius retaining rolls** reach the same top plane as the case
+(**97.2 mm** by default). Their crowns
 sit flush with the rim. A continuous curved shoulder extends from each
 outer wall into the crown, then turns inward around the rounded retaining
 nose. The lower return blends into a tangent ramp with at most 45 degrees
-of inward overhang; the nose still projects **1 mm** into the cavity.
+of inward overhang; the nose projects **1.4 mm** into the cavity.
 Stored rounded cards fit without holding the corners spread. Required
-outward travel is **0.6 mm per side** to clear a card with 0.1 mm allowance.
+outward travel is **1.0 mm per side** to clear a card with 0.1 mm allowance.
+The extra overlap is intended to resist accidental card release when the
+wallet is set down sharply; insertion and lifting can take more force.
 The diagonal roots still cross layer bonds in the upright print. Strength,
 fatigue, creep and operating force need a physical trial with the intended
 filament and print settings; CAD clearance checks do not establish a strength gain.
+
+![Previous and deeper retaining lips, with the fully lowered card outline](docs/wallet_lip_overlap.png)
 
 ![Paired face cuts form 45-degree roots below the top corners](docs/parametric_wallet_catches.png)
 
@@ -912,6 +917,7 @@ uv run parametric_wallet.py --cards 9 --clip mixed
 uv run parametric_wallet.py --cards 6 --card-thickness 0.76 --clip mixed
 uv run --extra viewer parametric_wallet.py --cards 6 --view
 uv run --extra viewer parametric_wallet.py --cards 6 --view --view-state raised
+uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed --view --view-state trays
 # Exported-mesh test dependencies are included in the project.
 uv run python -m unittest discover -s tests -p test_parametric_wallet.py -v
 ```
@@ -925,6 +931,11 @@ Six-card examples ready to import as one assembly:
 Print the [eight loose magnet trays](models/magnet_trays.3mf) separately for
 either clip style, with or without the tracker slot. Each wallet needs
 four left trays and four right trays; they are all PLA.
+
+Use `--view --view-state trays` with `--clip mixed` or `--clip hinged` to
+show only the eight loose trays from the exported `magnet_trays.step`.
+In PyCharm, add these view options to your existing script arguments.
+The `stowed` and `raised` views show the trays installed in the wallet.
 
 Exports go to `output/parametric_wallet/<count>_cards_<clip>/`. They include
 two separate print exports when a side-loading clip is selected:
