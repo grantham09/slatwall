@@ -1,6 +1,6 @@
 """Direct magnet loading, skin coverage and an assumed catch release envelope.
 
-The arch bend checks clearance, not material strain or release force.
+The spring bend checks clearance, not material strain or release force.
 """
 from itertools import combinations
 import unittest
@@ -55,7 +55,7 @@ class EdgeGripTests(unittest.TestCase):
         # Subtract coincident spring roots in mesh space: the artificial
         # CAD subtraction leaves zero-width seams at the shared roots.
         cls.frame_mesh = mesh_solid(cls.body)-mesh_solid(cls.latches)
-        cls.catch_mesh = {s: {t: mesh_solid(edge.latch(s), t, s) for t in (0, edge.RELEASE_TRAVEL)}
+        cls.catch_mesh = {s: {t: mesh_solid(edge.latch(s), t, s) for t in (0, .3, edge.RELEASE_TRAVEL)}
                           for s in (-1, 1)}
 
     def test_one_connected_plate_with_continuous_skins_and_spine(self):
@@ -90,6 +90,8 @@ class EdgeGripTests(unittest.TestCase):
 
     def test_depressed_catch_clears_frame_and_complete_magnet_exit(self):
         for side in (-1, 1):
+            for travel in (.3, edge.RELEASE_TRAVEL):
+                self.assertLess(abs((self.catch_mesh[side][travel] ^ self.frame_mesh).volume()), 1e-5)
             catch = self.catch_mesh[side][edge.RELEASE_TRAVEL]
             self.assertLess(abs((catch ^ self.frame_mesh).volume()), 1e-5)
             for distance in (0, .2, .5, 1, 3, 8, 15, 30):
@@ -107,11 +109,11 @@ class EdgeGripTests(unittest.TestCase):
             self.assertAlmostEqual(common(self.body, roof), roof.volume, places=6)
             self.assertLess(common(self.body, air), 1e-7)
             self.assertAlmostEqual(edge.tool_channel(side=side).bounding_box().max.X,
-                                   edge.MAGNET_LOW_X-.3, places=6)
+                                   edge.CHANNEL_FLOOR_X-.4, places=6)
 
     def test_blade_reaches_actual_release_pad_below_the_magnet(self):
         for side in (-1, 1):
-            for travel in (0, edge.RELEASE_TRAVEL):
+            for travel in (0, .3, edge.RELEASE_TRAVEL):
                 t = (edge.TOOL_CONTACT_X-edge.ROOT_X)/(edge.ARCH_PEAK_X-edge.ROOT_X)
                 pad_travel = travel*t*t*(3-2*t)
                 tool = edge.handed(Pos(edge.TOOL_CONTACT_X-pad_travel, -32,
@@ -124,6 +126,16 @@ class EdgeGripTests(unittest.TestCase):
                 self.assertLess(abs((tool_mesh ^ catch).volume()), 1e-5)
                 self.assertLess(catch.min_gap(tool_mesh, .02), .01)
                 self.assertLess(common(edge.magnets(side)[0], tool), 1e-7)
+
+    def test_release_separator_is_a_full_point_four_mm_wall(self):
+        for ceiling in (edge.TOOL_CHANNEL_HIGH_X, edge.ARCH_PEAK_X+edge.RELIEF*2**.5):
+            self.assertGreaterEqual(edge.CHANNEL_FLOOR_X-ceiling, .4-1e-7)
+        # Check actual material, including the thin edge lip beside the
+        # rounded catch relief. Both in-plane dimensions must print.
+        for side in (-1, 1):
+            wall = edge.handed(Pos(edge.CHANNEL_FLOOR_X-.4, edge.ENTRY_Y, edge.BACKING)*Box(
+                .4, .4, edge.CHANNEL_DEPTH, align=(Align.MIN, Align.MIN, Align.MIN)), side)
+            self.assertAlmostEqual(common(self.body, wall), wall.volume, places=7)
 
     def test_edge_catches_leave_a_wide_spine_and_short_insertion_path(self):
         self.assertEqual(edge.CENTER_SPINE_WIDTH, 12.8)
@@ -182,6 +194,10 @@ class EdgeWalletTests(unittest.TestCase):
                     30, edge.CENTER_SPINE_WIDTH-.02, edge.PLATE_THICKNESS-.02,
                     align=(Align.CENTER, Align.CENTER, Align.MIN))
                 self.assertAlmostEqual(common(body, spine), spine.volume, places=5)
+                for side in (-1, 1):
+                    wall = mount*edge.handed(Pos(edge.CHANNEL_FLOOR_X-.4, edge.ENTRY_Y, edge.BACKING)*Box(
+                        .4, .4, edge.CHANNEL_DEPTH, align=(Align.MIN, Align.MIN, Align.MIN)), side)
+                    self.assertAlmostEqual(common(body, wall), wall.volume, places=6)
                 for magnet in edge.magnets():
                     installed = mount*magnet
                     self.assertLess(common(body, installed), 1e-6)
@@ -207,13 +223,15 @@ class EdgeWalletTests(unittest.TestCase):
 
     def test_edge_pad_and_bent_spring_clear_the_recessed_wallet_guides(self):
         rest = mesh_solid(edge.plate_features())
-        bent = {s: mesh_solid(edge.latch(s), edge.RELEASE_TRAVEL, s) for s in (-1, 1)}
+        bent = {(s, t): mesh_solid(edge.latch(s), t, s)
+                for s in (-1, 1) for t in (.3, edge.RELEASE_TRAVEL)}
         for build in self.builds:
             moving = build.extras[1 if build.clip_style == 'hinged' else 0]
             for mount, body in zip(build.magnet_mounts, (build.case, moving)):
                 frame = mesh_solid(mount.inverse()*body)-rest
                 for side in (-1, 1):
-                    self.assertLess(abs((frame ^ bent[side]).volume()), 1e-5)
+                    for travel in (.3, edge.RELEASE_TRAVEL):
+                        self.assertLess(abs((frame ^ bent[side, travel]).volume()), 1e-5)
                     for distance in (0, .5, 1, 3, 8, 15, 30):
                         magnet = mesh_solid(Pos(0, side*distance, 0)*edge.magnets(side)[0])
                         self.assertLess(abs((frame ^ magnet).volume()), 1e-5)

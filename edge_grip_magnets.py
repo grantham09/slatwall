@@ -36,20 +36,26 @@ ENTRY_Y = -clip.WIDTH/2
 BEAM_WIDTH = .8
 BEAM_Z = BACKING+.3
 BEAM_DEPTH = CHANNEL_DEPTH-.6
-ARCH_PEAK_X = MAGNET_LOW_X-.7
+RELIEF = .3
+RELEASE_WEB_THICKNESS = .4
+CHANNEL_FLOOR_X = MAGNET_ROW-CHANNEL_HALF_HEIGHT
+RELEASE_CEILING_X = CHANNEL_FLOOR_X-RELEASE_WEB_THICKNESS
+# Leave one full extrusion width above the release opening. Move the
+# spring with its relief instead of reducing the print-in-place gap.
+ARCH_PEAK_X = RELEASE_CEILING_X-RELIEF*sqrt(2)
 ARCH_APEX_Y = ENTRY_Y+.8
 ARCH_BASE_X = ARCH_PEAK_X-5.7
 ROOT_X = ARCH_BASE_X+.2
-RELIEF = .3
 TOOTH_MAX_X = MAGNET_LOW_X+.4
 TOOTH_STOP_Y = MAGNET_OUTER_Y-.2
 RELEASE_TRAVEL = .6
 TOOL_THICKNESS = .4
 TOOL_WIDTH = 1.2
-TOOL_CONTACT_X = MAGNET_LOW_X-.85
+TOOTH_ROOT_X = ARCH_PEAK_X-1.0
+TOOL_CONTACT_X = ARCH_PEAK_X-.15
 TOOL_TIP_Y = ENTRY_Y+.6
-TOOL_CHANNEL_LOW_X = MAGNET_LOW_X-1.7-RELEASE_TRAVEL-RELIEF
-TOOL_CHANNEL_HIGH_X = MAGNET_LOW_X-.3
+TOOL_CHANNEL_LOW_X = TOOTH_ROOT_X-RELEASE_TRAVEL-RELIEF
+TOOL_CHANNEL_HIGH_X = RELEASE_CEILING_X
 FIT_HEIGHT = 58.0
 
 
@@ -65,16 +71,16 @@ def channel(side=-1):
 def tooth_profile():
     ramp_y = ENTRY_Y+.7
     tooth = Polygon(
-        (MAGNET_LOW_X-1.7, ramp_y),
-        (MAGNET_LOW_X-1.7, TOOTH_STOP_Y-.2),
-        (MAGNET_LOW_X-.3, TOOTH_STOP_Y),
+        (TOOTH_ROOT_X, ramp_y),
+        (TOOTH_ROOT_X, TOOTH_STOP_Y-.2),
+        (ARCH_PEAK_X+.4, TOOTH_STOP_Y),
         (TOOTH_MAX_X, TOOTH_STOP_Y),
         (TOOTH_MAX_X, TOOTH_STOP_Y-.6),
-        (MAGNET_LOW_X-.2, ramp_y), align=None)
+        (ARCH_PEAK_X+.5, ramp_y), align=None)
     # Expose a flat landing at the side entrance, clear of the insertion
     # ramp. A blade contacts the spring itself without reaching past it.
-    pad = Polygon((MAGNET_LOW_X-1.7, ENTRY_Y),
-                  (MAGNET_LOW_X-1.7, ramp_y+.1),
+    pad = Polygon((TOOTH_ROOT_X, ENTRY_Y),
+                  (TOOTH_ROOT_X, ramp_y+.1),
                   (TOOL_CONTACT_X, ramp_y+.1),
                   (TOOL_CONTACT_X, ENTRY_Y), align=None)
     return tooth+pad
@@ -113,7 +119,7 @@ def latch_relief(side=-1):
         (bottom, ARCH_APEX_Y+ARCH_PEAK_X-bottom-band), align=None)
     spring = Pos(0, 0, BACKING)*extrude(space, amount=CHANNEL_DEPTH, dir=(0, 0, 1))
     catch = Pos(0, 0, BACKING)*extrude(
-        offset(tooth_profile(), amount=.5), amount=CHANNEL_DEPTH, dir=(0, 0, 1))
+        offset(tooth_profile(), amount=RELIEF), amount=CHANNEL_DEPTH, dir=(0, 0, 1))
     return handed(spring.fuse(catch), side)
 
 
@@ -237,6 +243,7 @@ def design_report():
             'magnet_retention': 'edge catch on a diagonal cantilever; smooth pocket faces without friction ribs',
             'nominal_thickness_clearance_mm': 0.0,
             'friction_rib_count': 0,
+            'release_separator_web_mm': RELEASE_WEB_THICKNESS,
             'latch_engagement_mm': TOOTH_MAX_X-MAGNET_LOW_X,
             'release_travel_mm': RELEASE_TRAVEL,
             'release_tool_example_mm': [TOOL_WIDTH, TOOL_THICKNESS],
@@ -275,6 +282,7 @@ def main(argv=None):
               'magnet_entry_recess_mm': MAGNET_ENTRY_RECESS,
               'loading_channel_length_mm': round(CHANNEL_END-ENTRY_Y, 2),
               'nominal_thickness_clearance_mm': 0.0, 'friction_rib_count': 0,
+              'release_separator_web_mm': RELEASE_WEB_THICKNESS,
               'magnet_pocket_roof': 'flat bridge',
               'magnet_pocket_bridge_span_mm': CHANNEL_DEPTH,
               'tool_groove_bridge_span_mm': round(CHANNEL_DEPTH-.4, 2),

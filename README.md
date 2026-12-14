@@ -772,6 +772,14 @@ room for the release catch and the existing 1.8 mm finger bowls without
 thinning the PLA over the magnet. Through-plate thickness remains 3.6 mm:
 2 mm for the magnet plus the two 0.8 mm walls.
 
+The fixed separator above the release opening has a **0.4 mm minimum wall**,
+including a **0.4 × 0.4 mm solid lip** at each side entrance. The spring and
+release pad sit slightly lower to preserve their motion and blade access.
+The former separator was only about 0.176 mm thick. Spring clearances remain
+0.3 mm; the magnet pocket, center rib and plate thickness stay the same.
+
+![Section showing the 0.4 mm solid separator beside the release pad](docs/edge_grip_release_wall.png)
+
 Both plates print upright. The magnet pockets have **flat roofs**, bridging
 only **2.0 mm** between the PLA skins; the small tool grooves bridge **1.6 mm**.
 The former peaked roofs have been removed. Catch undersides and diagonal springs
