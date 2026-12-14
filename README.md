@@ -740,7 +740,7 @@ or tracker thickness moves the entire clip to the new back wall.
 
 #### Large magnets with integral latches
 
-`--magnet-loading edge` selects a separate **20 × 10 × 2 mm magnet variant**
+`--magnet-loading edge` selects a separate **20 × 10 × 1.8 mm magnet variant**
 for either clip. Each face holds two parallel bars, **four magnets total**,
 with a solid **12.8 mm center rib**, widened from 3 mm by moving the magnets
 toward the sides. The existing small-magnet design remains the default.
@@ -748,18 +748,19 @@ toward the sides. The existing small-magnet design remains the default.
 ```sh
 uv run parametric_wallet.py --cards 6 --clip mixed --magnet-loading edge
 uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot \
-  --magnet-loading edge --back-wall 3.6
+  --magnet-loading edge --back-wall 3.4
 uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed \
   --magnet-loading edge --view --view-state stowed
 ```
 
-The plates are **3.6 mm thick**, including **0.8 mm money-facing PLA** and
-at least **0.8 mm backing**. A `--back-wall 3.6` setting recesses the fixed
-plate flush with the wallet. A previous 3.8 mm wall setting remains valid
-and adds 0.2 mm of backing. The smooth channels are **exactly 2.0 mm deep
-in CAD**, matching the magnets' nominal thickness with no added depth
-clearance or internal friction ribs. Each plate is 0.2 mm thinner than
-the original edge variant; both PLA wall thicknesses are preserved.
+The plates are **3.4 mm thick**, including **0.8 mm money-facing PLA** and
+at least **0.8 mm backing**. A `--back-wall 3.4` setting recesses the fixed
+plate flush with the wallet. Previous 3.6 and 3.8 mm wall settings remain
+valid and add 0.2 and 0.4 mm of backing respectively. The smooth channels
+are **exactly 1.8 mm deep in CAD**, using the measured magnet thickness
+rather than the listed 2 mm, with no added depth clearance or friction ribs.
+Each plate is **0.2 mm thinner** than the previous 3.6 mm design; both
+0.8 mm PLA walls are preserved.
 An integral edge catch on one diagonal spring stops each magnet from
 sliding back out, and the continuous PLA face takes the magnetic pull.
 There are **no separate trays or covers**.
@@ -768,20 +769,20 @@ Each seated magnet ends **2.0 mm inside the clip's side edge**, reduced from
 6.9 mm. The loading channel is **12.1 mm long** instead of 17 mm, with only
 0.1 mm between the inner magnet edge and its stop. This shortens the insertion
 distance and removes the long empty entry corridor. The 2 mm recess leaves
-room for the release catch and the existing 1.8 mm finger bowls without
-thinning the PLA over the magnet. Through-plate thickness remains 3.6 mm:
-2 mm for the magnet plus the two 0.8 mm walls.
+room for the release catch and the finger bowls' existing 1.8 mm reach
+without thinning the PLA over the magnet. Through-plate thickness is 3.4 mm:
+1.8 mm for the magnet plus the two 0.8 mm walls.
 
 The fixed separator above the release opening has a **0.4 mm minimum wall**,
 including a **0.4 × 0.4 mm solid lip** at each side entrance. The spring and
 release pad sit slightly lower to preserve their motion and blade access.
 The former separator was only about 0.176 mm thick. Spring clearances remain
-0.3 mm; the magnet pocket, center rib and plate thickness stay the same.
+0.3 mm, and the center rib remains 12.8 mm wide.
 
 ![Section showing the 0.4 mm solid separator beside the release pad](docs/edge_grip_release_wall.png)
 
 Both plates print upright. The magnet pockets have **flat roofs**, bridging
-only **2.0 mm** between the PLA skins; the small tool grooves bridge **1.6 mm**.
+only **1.8 mm** between the PLA skins; the small tool grooves bridge **1.4 mm**.
 The former peaked roofs have been removed. Catch undersides and diagonal springs
 retain their 45-degree slopes, and the outside wallet entries remain rounded.
 Keep slicer supports out of those channels and spring clearances. The projecting card
@@ -797,9 +798,9 @@ uv run --extra viewer edge_grip_magnets.py --view --view-state loaded
 ```
 
 Insert each magnet from its nearest side, past the catch and against the
-center stop. The exact nominal thickness removes the earlier 0.2 mm depth
-slack, but printer tolerances and magnet coatings still affect the real fit.
-Try the sample first: a 2.0 mm CAD opening can print tight. The small
+center stop. The pocket follows the measured 1.8 mm thickness with no extra
+depth slack, but printer tolerances and magnet coatings still affect the fit.
+Try the sample first: a 1.8 mm CAD opening can print tight. The small
 in-plane loading clearances remain, and rattle-free retention and release
 force need a physical trial. The former `--interference` and
 `--magnet-interference` options have been removed with the ribs.

@@ -1287,7 +1287,7 @@ def main(argv=None):
                         help=f'Back wall in mm; {side_load.PLATE_THICKNESS:.1f} makes tray plates flush, {edge_load.PLATE_THICKNESS:.1f} for the edge variant')
     parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
     parser.add_argument('--magnet-loading', choices=('side', 'caps', 'edge'), default='side',
-                        help='Side trays (default), legacy caps, or smooth 20x10x2 mm pockets with integral latches')
+                        help=f'Side trays (default), legacy caps, or smooth 20x10x{edge_load.MAGNET_SIZE[2]:g} mm pockets with integral latches')
     parser.add_argument('--tracker-slot', action='store_true',
                         help='Add a stationary Pebblebee card pocket behind the lifting cards')
     parser.add_argument('--tracker-thickness', type=float, default=1.78,

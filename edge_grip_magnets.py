@@ -1,4 +1,4 @@
-"""Direct side loading for two 20 x 10 x 2 mm magnets on each clip face.
+"""Direct side loading for two measured 20 x 10 x 1.8 mm magnets per face.
 
 Coordinates match magnetic_money_clip: X is upright jaw length, Y is the
 loading direction, and Z is plate thickness. Integral release catches
@@ -15,7 +15,7 @@ from build123d import (
 import magnetic_money_clip as clip
 from side_loading_magnets import depth_prism, handed
 
-MAGNET_SIZE = (20.0, 10.0, 2.0)
+MAGNET_SIZE = (20.0, 10.0, 1.8)  # Measured thickness, rather than the listed 2 mm.
 BACKING = .8
 FACE_SKIN = .8
 CHANNEL_DEPTH = MAGNET_SIZE[2]  # Exact nominal thickness, without friction ribs.
@@ -148,7 +148,7 @@ def magnets(side=None):
     for handed_side in ((-1, 1) if side is None else (side,)):
         magnet = handed(Pos(MAGNET_ROW, MAGNET_Y, MAGNET_SEAT_Z)*Box(
             *MAGNET_SIZE, align=(Align.CENTER, Align.CENTER, Align.MIN)), handed_side)
-        magnet.label, magnet.color = 'Inspection only - 20 x 10 x 2 mm magnet', Color(.66, .68, .71)
+        magnet.label, magnet.color = f'Inspection only - 20 x 10 x {MAGNET_SIZE[2]:g} mm magnet', Color(.66, .68, .71)
         result.append(magnet)
     return result
 
@@ -229,7 +229,7 @@ def make_fit_test(wallet_width=58.98, back_wall=2.4):
 
 
 def design_report():
-    return {'type': 'edge', 'variant': '20x10x2 smooth pocket with integral latch',
+    return {'type': 'edge', 'variant': f'20x10x{MAGNET_SIZE[2]:g} smooth pocket with integral latch',
             'magnet_size_mm': list(MAGNET_SIZE), 'magnet_count': 4,
             'magnets_per_plate': 2, 'carrier_count': 0, 'inserts_per_plate': 0,
             'center_spine_width_mm': CENTER_SPINE_WIDTH,
@@ -288,8 +288,8 @@ def main(argv=None):
               'tool_groove_bridge_span_mm': round(CHANNEL_DEPTH-.4, 2),
               'release_travel_mm': RELEASE_TRAVEL, 'loose_printed_parts': 0,
               'notes': ['Print upright, with support disabled in both loading channels.',
-                        'The flat magnet-pocket roofs bridge 2.0 mm between the PLA skins; tool grooves bridge 1.6 mm.',
-                        'The smooth pocket is exactly 2.0 mm deep in CAD; actual fit depends on print and magnet tolerances.',
+                        f'The flat magnet-pocket roofs bridge {CHANNEL_DEPTH:g} mm between the PLA skins; tool grooves bridge {CHANNEL_DEPTH-.4:g} mm.',
+                        f'The smooth pocket matches the measured {MAGNET_SIZE[2]:g} mm thickness; actual fit depends on print and magnet tolerances.',
                         'Fit and release force need a trial with the actual magnets and filament.',
                         'Press the edge pad down through the side tool groove; its diagonal spring also moves outward.',
                         'A spare magnet against the outside skin can draw the seated magnet toward the entry for removal.']}

@@ -71,7 +71,7 @@ class EdgeGripTests(unittest.TestCase):
             30, edge.CENTER_SPINE_WIDTH-.02, edge.PLATE_THICKNESS-.02,
             align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertAlmostEqual(common(self.body, spine), spine.volume, places=5)
-        self.assertAlmostEqual(sum(m.volume for m in edge.magnets()), 8*10*5*2)
+        self.assertAlmostEqual(sum(m.volume for m in edge.magnets()), 2*20*10*1.8)
 
     def test_smooth_pocket_fits_exact_magnet_thickness_and_latch_blocks_exit(self):
         for side in (-1, 1):
@@ -83,8 +83,9 @@ class EdgeGripTests(unittest.TestCase):
             for delta in (-.02, .02):
                 self.assertAlmostEqual(common(self.body, Pos(0, 0, delta)*magnet), 4.0, places=5)
             self.assertGreater(common(self.body, Pos(0, side*.5, 0)*magnet), .1)
-        self.assertEqual(edge.CHANNEL_DEPTH, 2.0)
-        self.assertEqual(edge.PLATE_THICKNESS, 3.6)
+        self.assertEqual(edge.MAGNET_SIZE, (20, 10, 1.8))
+        self.assertEqual(edge.CHANNEL_DEPTH, 1.8)
+        self.assertEqual(edge.PLATE_THICKNESS, 3.4)
         self.assertEqual(edge.BACKING, .8)
         self.assertEqual(edge.FACE_SKIN, .8)
 
@@ -99,12 +100,13 @@ class EdgeGripTests(unittest.TestCase):
                 self.assertLess(abs((magnet ^ self.frame_mesh).volume()), 1e-5)
                 self.assertLess(abs((magnet ^ catch).volume()), 1e-5)
 
-    def test_roof_bridges_the_two_mm_gap_without_an_angled_peak(self):
+    def test_flat_roof_bridges_the_measured_magnet_thickness(self):
         roof_x = edge.MAGNET_ROW+edge.MAGNET_SIZE[0]/2+.1
         for side in (-1, 1):
             middle = (edge.ENTRY_Y+edge.CHANNEL_END)/2
             span = edge.CHANNEL_END-edge.ENTRY_Y-.2
-            roof = edge.handed(Pos(roof_x+.01, middle, 1.8)*Box(.02, span, 2), side)
+            roof = edge.handed(Pos(roof_x+.01, middle, edge.BACKING+edge.CHANNEL_DEPTH/2)*Box(
+                .02, span, edge.CHANNEL_DEPTH), side)
             air = Pos(-.02, 0, 0)*roof
             self.assertAlmostEqual(common(self.body, roof), roof.volume, places=6)
             self.assertLess(common(self.body, air), 1e-7)
@@ -152,7 +154,7 @@ class EdgeGripTests(unittest.TestCase):
             self.assertLess(abs(edge.TOOL_TIP_Y-edge.ENTRY_Y), .7)
 
     def test_fit_sample_prints_upright_as_one_manifold_part(self):
-        for wall in (2.4, 3.6, 3.8):
+        for wall in (2.4, 3.4, 3.6, 3.8):
             sample, _ = edge.make_fit_test(back_wall=wall)
             self.assertTrue(sample.is_valid)
             self.assertEqual(len(sample.solids()), 1)
@@ -168,7 +170,7 @@ class EdgeWalletTests(unittest.TestCase):
     def setUpClass(cls):
         cls.builds = [wallet.make_wallet(wallet.WalletParameters(
             card_count=n, tracker_slot=True, back_wall=wall, magnet_loading='edge'), style)
-            for n, wall, style in ((3, 2.4, 'hinged'), (9, 3.6, 'mixed'))]
+            for n, wall, style in ((3, 2.4, 'hinged'), (9, 3.4, 'mixed'))]
 
     def test_both_clip_styles_preserve_upright_printing_and_have_no_trays(self):
         for build in self.builds:
@@ -214,7 +216,7 @@ class EdgeWalletTests(unittest.TestCase):
             wallet.main(['--clip', 'mixed', '--magnet-loading', 'edge'])
             params, style, output = export.call_args.args
             self.assertEqual(style, 'mixed')
-            self.assertEqual(params.clip_plate_thickness, 3.6)
+            self.assertEqual(params.clip_plate_thickness, 3.4)
             self.assertEqual(output.name, '6_cards_mixed_edge_20x10')
         for args in (['--magnet-loading', 'edge'],
                      ['--clip', 'mixed', '--magnet-loading', 'edge', '--view-state', 'trays']):
