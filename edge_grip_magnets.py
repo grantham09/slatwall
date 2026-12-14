@@ -21,10 +21,14 @@ FACE_SKIN = .8
 CHANNEL_DEPTH = MAGNET_SIZE[2]  # Exact nominal thickness, without friction ribs.
 PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
 MAGNET_ROW = 40.0
-CENTER_SPINE_WIDTH = 3.0
+# Keep only the edge catch, release pad and finger-recess clearance outside
+# each seated magnet. The remaining material becomes the solid centre rib.
+MAGNET_ENTRY_RECESS = 2.0
+END_CLEARANCE = .1
+CENTER_SPINE_WIDTH = round(clip.WIDTH-2*(MAGNET_SIZE[1]+MAGNET_ENTRY_RECESS+END_CLEARANCE), 2)
 CHANNEL_END = -CENTER_SPINE_WIDTH/2
 CHANNEL_HALF_HEIGHT = MAGNET_SIZE[0]/2+.1
-MAGNET_Y = -(CENTER_SPINE_WIDTH/2+.1+MAGNET_SIZE[1]/2)
+MAGNET_Y = -(CENTER_SPINE_WIDTH/2+END_CLEARANCE+MAGNET_SIZE[1]/2)
 MAGNET_OUTER_Y = MAGNET_Y-MAGNET_SIZE[1]/2
 MAGNET_LOW_X = MAGNET_ROW-MAGNET_SIZE[0]/2
 MAGNET_SEAT_Z = BACKING
@@ -33,7 +37,7 @@ BEAM_WIDTH = .8
 BEAM_Z = BACKING+.3
 BEAM_DEPTH = CHANNEL_DEPTH-.6
 ARCH_PEAK_X = MAGNET_LOW_X-.7
-ARCH_APEX_Y = MAGNET_OUTER_Y-1.2
+ARCH_APEX_Y = ENTRY_Y+.8
 ARCH_BASE_X = ARCH_PEAK_X-5.7
 ROOT_X = ARCH_BASE_X+.2
 RELIEF = .3
@@ -42,8 +46,10 @@ TOOTH_STOP_Y = MAGNET_OUTER_Y-.2
 RELEASE_TRAVEL = .6
 TOOL_THICKNESS = .4
 TOOL_WIDTH = 1.2
-TOOL_CONTACT_X = MAGNET_LOW_X-1.1
-TOOL_TIP_Y = MAGNET_OUTER_Y-1.8
+TOOL_CONTACT_X = MAGNET_LOW_X-.85
+TOOL_TIP_Y = ENTRY_Y+.6
+TOOL_CHANNEL_LOW_X = MAGNET_LOW_X-1.7-RELEASE_TRAVEL-RELIEF
+TOOL_CHANNEL_HIGH_X = MAGNET_LOW_X-.3
 FIT_HEIGHT = 58.0
 
 
@@ -57,57 +63,65 @@ def channel(side=-1):
 
 
 def tooth_profile():
+    ramp_y = ENTRY_Y+.7
     tooth = Polygon(
-        (MAGNET_LOW_X-1.7, MAGNET_OUTER_Y-2.2),
-        (MAGNET_LOW_X-1.7, MAGNET_OUTER_Y-1.6),
+        (MAGNET_LOW_X-1.7, ramp_y),
+        (MAGNET_LOW_X-1.7, TOOTH_STOP_Y-.2),
         (MAGNET_LOW_X-.3, TOOTH_STOP_Y),
         (TOOTH_MAX_X, TOOTH_STOP_Y),
-        (TOOTH_MAX_X, MAGNET_OUTER_Y-.8), align=None)
-    pad = Polygon((MAGNET_LOW_X-1.7, MAGNET_OUTER_Y-2.2),
-                  (MAGNET_LOW_X-1.7, MAGNET_OUTER_Y-1.6),
-                  (TOOL_CONTACT_X, TOOL_TIP_Y),
-                  (TOOL_CONTACT_X, TOOL_TIP_Y-.5), align=None)
+        (TOOTH_MAX_X, TOOTH_STOP_Y-.6),
+        (MAGNET_LOW_X-.2, ramp_y), align=None)
+    # Expose a flat landing at the side entrance, clear of the insertion
+    # ramp. A blade contacts the spring itself without reaching past it.
+    pad = Polygon((MAGNET_LOW_X-1.7, ENTRY_Y),
+                  (MAGNET_LOW_X-1.7, ramp_y+.1),
+                  (TOOL_CONTACT_X, ramp_y+.1),
+                  (TOOL_CONTACT_X, ENTRY_Y), align=None)
     return tooth+pad
 
 
-def latch(side=-1):
-    """Two 45-degree spring arms meet below an insertion-ramp catch.
-
-    Both roots start on solid material. Each arm grows at 45 degrees in
-    the upright print, closing a very short gap beneath the arch crown.
-    """
+def beam_profile():
+    """One diagonal spring rooted inboard, with its free end at the edge."""
     span = ARCH_PEAK_X-ARCH_BASE_X
-    outer = Polygon((ARCH_BASE_X, ARCH_APEX_Y-span),
-                    (ARCH_PEAK_X, ARCH_APEX_Y),
-                    (ARCH_BASE_X, ARCH_APEX_Y+span), align=None)
-    inner_peak = ARCH_PEAK_X-BEAM_WIDTH*sqrt(2)
-    inner_base = ARCH_BASE_X-.6
-    inner_span = inner_peak-inner_base
-    inner = Polygon((inner_base, ARCH_APEX_Y-inner_span),
-                    (inner_peak, ARCH_APEX_Y),
-                    (inner_base, ARCH_APEX_Y+inner_span), align=None)
-    beam = extrude(outer-inner, amount=BEAM_DEPTH, dir=(0, 0, 1))
+    return Polygon(
+        (ARCH_BASE_X, ARCH_APEX_Y+span-BEAM_WIDTH*sqrt(2)),
+        (ARCH_PEAK_X-BEAM_WIDTH/sqrt(2), ARCH_APEX_Y-BEAM_WIDTH/sqrt(2)),
+        (ARCH_PEAK_X, ARCH_APEX_Y),
+        (ARCH_BASE_X, ARCH_APEX_Y+span), align=None)
+
+
+def latch(side=-1):
+    """A 45-degree cantilever places the catch beside the loading mouth.
+
+    A single inboard root leaves the outside end free to bend down and
+    outward. No second root or long empty entrance is needed at the edge.
+    """
+    beam = extrude(beam_profile(), amount=BEAM_DEPTH, dir=(0, 0, 1))
     tooth = extrude(tooth_profile(), amount=BEAM_DEPTH, dir=(0, 0, 1))
     return handed(Pos(0, 0, BEAM_Z)*beam.fuse(tooth), side)
 
 
 def latch_relief(side=-1):
     # Keep a real floor under the installed magnet. Only the small catch
-    # clearance reaches its outside corner; the arch stays below it.
+    # clearance reaches its outside corner; the spring stays below it.
     top = ARCH_PEAK_X+RELIEF*sqrt(2)
     bottom = ROOT_X
-    half = top-bottom
-    space = Polygon((bottom, ARCH_APEX_Y-half), (top, ARCH_APEX_Y),
-                    (bottom, ARCH_APEX_Y+half), align=None)
-    arch = Pos(0, 0, BACKING)*extrude(space, amount=CHANNEL_DEPTH, dir=(0, 0, 1))
+    band = BEAM_WIDTH*sqrt(2)+2*RELEASE_TRAVEL+RELIEF*sqrt(2)
+    space = Polygon(
+        (bottom, ARCH_APEX_Y+top-bottom), (top, ARCH_APEX_Y),
+        (top, ARCH_APEX_Y+ARCH_PEAK_X-top-band),
+        (bottom, ARCH_APEX_Y+ARCH_PEAK_X-bottom-band), align=None)
+    spring = Pos(0, 0, BACKING)*extrude(space, amount=CHANNEL_DEPTH, dir=(0, 0, 1))
     catch = Pos(0, 0, BACKING)*extrude(
         offset(tooth_profile(), amount=.5), amount=CHANNEL_DEPTH, dir=(0, 0, 1))
-    return handed(arch.fuse(catch), side)
+    return handed(spring.fuse(catch), side)
 
 
 def tool_channel(half_width=clip.WIDTH/2, side=-1):
-    low = MAGNET_LOW_X-1.9
-    high = MAGNET_LOW_X-.6
+    # The edge pad travels down and outward into the wallet's open guide.
+    # Clear its lower corner as well as the blade itself.
+    low = TOOL_CHANNEL_LOW_X
+    high = TOOL_CHANNEL_HIGH_X
     low_z, high_z = BACKING+.2, PLATE_THICKNESS-FACE_SKIN-.2
     profile = [(low, low_z), (high, low_z),
                (high, high_z), (low, high_z)]
@@ -142,7 +156,7 @@ def access_cavities(half_width, back_wall):
     guide_top = back_wall+.2
     rise = guide_top-BACKING
     half = CHANNEL_HALF_HEIGHT
-    lower_half = MAGNET_ROW-(MAGNET_LOW_X-1.9)
+    lower_half = MAGNET_ROW-TOOL_CHANNEL_LOW_X
     spread = 1.55*rise
     with BuildLine() as outline:
         Polyline((-lower_half, BACKING), (half, BACKING))
@@ -163,7 +177,7 @@ def round_wallet_access_edges(body, half_width, back_wall, radius=.6):
     if radius == 0:
         return body
     radius = min(radius, .25, (back_wall-BACKING)/2)
-    span = max(CHANNEL_HALF_HEIGHT, MAGNET_ROW-(MAGNET_LOW_X-1.9))+1.55*(back_wall+.2-BACKING)+1
+    span = max(CHANNEL_HALF_HEIGHT, MAGNET_ROW-TOOL_CHANNEL_LOW_X)+1.55*(back_wall+.2-BACKING)+1
     rims = []
     for edge in body.edges():
         bounds = edge.bounding_box()
@@ -213,12 +227,14 @@ def design_report():
             'magnet_size_mm': list(MAGNET_SIZE), 'magnet_count': 4,
             'magnets_per_plate': 2, 'carrier_count': 0, 'inserts_per_plate': 0,
             'center_spine_width_mm': CENTER_SPINE_WIDTH,
+            'magnet_entry_recess_mm': MAGNET_ENTRY_RECESS,
+            'loading_channel_length_mm': round(CHANNEL_END-ENTRY_Y, 2),
             'magnet_centres_across_width_mm': [MAGNET_Y, -MAGNET_Y],
             'magnet_row_mm': MAGNET_ROW, 'backing_mm': BACKING,
             'money_face_skin_mm': FACE_SKIN, 'channel_depth_mm': CHANNEL_DEPTH,
             'plate_thickness_mm': PLATE_THICKNESS,
             'minimum_magnet_to_money_face_mm': FACE_SKIN,
-            'magnet_retention': 'two-root arch catch; smooth pocket faces without friction ribs',
+            'magnet_retention': 'edge catch on a diagonal cantilever; smooth pocket faces without friction ribs',
             'nominal_thickness_clearance_mm': 0.0,
             'friction_rib_count': 0,
             'latch_engagement_mm': TOOTH_MAX_X-MAGNET_LOW_X,
@@ -255,6 +271,9 @@ def main(argv=None):
     report = {'magnet_size_mm': list(MAGNET_SIZE), 'magnet_count': 2,
               'plate_thickness_mm': PLATE_THICKNESS, 'face_skin_mm': FACE_SKIN,
               'backing_mm': BACKING, 'channel_depth_mm': CHANNEL_DEPTH,
+              'center_spine_width_mm': CENTER_SPINE_WIDTH,
+              'magnet_entry_recess_mm': MAGNET_ENTRY_RECESS,
+              'loading_channel_length_mm': round(CHANNEL_END-ENTRY_Y, 2),
               'nominal_thickness_clearance_mm': 0.0, 'friction_rib_count': 0,
               'magnet_pocket_roof': 'flat bridge',
               'magnet_pocket_bridge_span_mm': CHANNEL_DEPTH,
@@ -264,7 +283,7 @@ def main(argv=None):
                         'The flat magnet-pocket roofs bridge 2.0 mm between the PLA skins; tool grooves bridge 1.6 mm.',
                         'The smooth pocket is exactly 2.0 mm deep in CAD; actual fit depends on print and magnet tolerances.',
                         'Fit and release force need a trial with the actual magnets and filament.',
-                        'Press the catch down through the side tool groove.',
+                        'Press the edge pad down through the side tool groove; its diagonal spring also moves outward.',
                         'A spare magnet against the outside skin can draw the seated magnet toward the entry for removal.']}
     (args.output/'fit_report.json').write_text(json.dumps(report, indent=2)+'\n')
     print(json.dumps(report, indent=2))

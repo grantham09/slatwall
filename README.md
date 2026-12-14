@@ -742,7 +742,8 @@ or tracker thickness moves the entire clip to the new back wall.
 
 `--magnet-loading edge` selects a separate **20 × 10 × 2 mm magnet variant**
 for either clip. Each face holds two parallel bars, **four magnets total**,
-with a solid 3 mm center rib. The existing small-magnet design remains the default.
+with a solid **12.8 mm center rib**, widened from 3 mm by moving the magnets
+toward the sides. The existing small-magnet design remains the default.
 
 ```sh
 uv run parametric_wallet.py --cards 6 --clip mixed --magnet-loading edge
@@ -759,13 +760,21 @@ and adds 0.2 mm of backing. The smooth channels are **exactly 2.0 mm deep
 in CAD**, matching the magnets' nominal thickness with no added depth
 clearance or internal friction ribs. Each plate is 0.2 mm thinner than
 the original edge variant; both PLA wall thicknesses are preserved.
-An integral two-root arch catch stops each magnet from sliding back out,
-and the continuous PLA face takes the magnetic pull. There are **no separate
-trays or covers**.
+An integral edge catch on one diagonal spring stops each magnet from
+sliding back out, and the continuous PLA face takes the magnetic pull.
+There are **no separate trays or covers**.
+
+Each seated magnet ends **2.0 mm inside the clip's side edge**, reduced from
+6.9 mm. The loading channel is **12.1 mm long** instead of 17 mm, with only
+0.1 mm between the inner magnet edge and its stop. This shortens the insertion
+distance and removes the long empty entry corridor. The 2 mm recess leaves
+room for the release catch and the existing 1.8 mm finger bowls without
+thinning the PLA over the magnet. Through-plate thickness remains 3.6 mm:
+2 mm for the magnet plus the two 0.8 mm walls.
 
 Both plates print upright. The magnet pockets have **flat roofs**, bridging
 only **2.0 mm** between the PLA skins; the small tool grooves bridge **1.6 mm**.
-The former peaked roofs have been removed. Catch undersides and arch arms
+The former peaked roofs have been removed. Catch undersides and diagonal springs
 retain their 45-degree slopes, and the outside wallet entries remain rounded.
 Keep slicer supports out of those channels and spring clearances. The projecting card
 button can still use slicer support. On mixed-filament wallets, assign only
@@ -788,11 +797,13 @@ force need a physical trial. The former `--interference` and
 `--magnet-interference` options have been removed with the ribs.
 
 To remove a magnet, insert a thin blade (approximately **1.2 mm wide ×
-0.4 mm thick**) through the small groove below the side entry. Press the
-flat catch pad toward the wallet bottom, about **0.6 mm**, while drawing
-the magnet outward. A spare magnet against the outside of the PLA face
-can help pull the recessed magnet toward the entry. Nothing protrudes
-from the installed plate.
+0.4 mm thick**) through the small groove below the side entry. The flat pad
+is at the clip edge; the blade reaches only about **0.6 mm inside the clip**,
+after passing through the wallet's open side guide. Press the pad toward
+the wallet bottom, about **0.6 mm**, following its outward motion with the
+blade as the diagonal spring bends. Draw the magnet outward while holding
+the catch down. A spare magnet against the outside of the PLA face can
+help pull it toward the entry. The pad is flush when latched.
 
 Generated output directories end in `_edge_20x10`, separate from the
 small-magnet exports. `wallet_print.3mf` contains four printed parts and
@@ -807,7 +818,7 @@ Six-card examples:
 - [Hinged clip with tracker and flush fixed plate](models/parametric_wallet_6_cards_hinged_tracker_flush_edge_20x10.3mf)
 - [PLA/TPU clip with tracker and flush fixed plate](models/parametric_wallet_6_cards_mixed_tracker_flush_edge_20x10.3mf)
 
-![Cutaway of the smooth direct-loading pockets and integral arch catches](docs/edge_grip_magnets.png)
+![Cutaway of the wider center rib, shallow loading pockets and edge spring catches](docs/edge_grip_magnets.png)
 
 Use **`back_wall=4.4`**, or **`--back-wall 4.4`**, to make the fixed side-loading
 plate **flush with the surrounding wallet back**. The minimum wall is
