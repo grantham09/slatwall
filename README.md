@@ -723,7 +723,7 @@ money clips without fixed Cascade dimensions:
 - `--clip mixed`: existing PLA/TPU 95A clip, with both jaws upright and a
   0.6 mm release gap. Buried TPU anchors and PLA bridges are preserved.
 
-Both clip options use **eight independent side-loading trays**, each holding
+By default, both clip options use **eight independent side-loading trays**, each holding
 two 10 × 5 × 2 mm magnets. Each plate has four trays: one for each row and
 side. There are still **16 magnets total**, in the same positions.
 The **0.8 mm money-facing skin** is part of the plate, giving two nominal
@@ -737,6 +737,71 @@ enabled, this plane moves behind the tracker pocket. Changing card count
 or tracker thickness moves the entire clip to the new back wall.
 
 ![Section comparing the previous 0.4 mm face with the updated 0.8 mm face](docs/magnet_face_skin.png)
+
+#### Large magnets with integral edge grips
+
+`--magnet-loading edge` selects a separate **20 × 10 × 2 mm magnet variant**
+for either clip. Each face holds two parallel bars, **four magnets total**,
+with a solid 3 mm center rib. The existing small-magnet design remains the default.
+
+```sh
+uv run parametric_wallet.py --cards 6 --clip mixed --magnet-loading edge
+uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot \
+  --magnet-loading edge --back-wall 3.8
+uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed \
+  --magnet-loading edge --view --view-state stowed
+```
+
+The plates are **3.8 mm thick**, including **0.8 mm money-facing PLA** and
+at least **0.8 mm backing**. A `--back-wall 3.8` setting recesses the fixed
+plate flush with the wallet. The channels are 2.2 mm deep; shallow tapered
+ribs provide a nominal **0.05 mm interference** against the magnet backs.
+An integral two-root arch catch stops each magnet from sliding back out.
+The continuous PLA face takes the magnetic pull, so retention does not rely
+on friction alone. There are **no separate trays or covers**.
+
+Both plates print upright. Channel roofs, catch undersides and arch arms
+use 45-degree slopes to reduce support inside the pockets. Keep slicer
+supports out of those channels and spring clearances. The projecting card
+button can still use slicer support. On mixed-filament wallets, assign only
+the part labelled **TPU 95A** to TPU; the magnet grips remain PLA.
+
+Start with the small [upright fit test](models/edge_grip_magnet_fit_test.3mf)
+and your actual magnets:
+
+```sh
+uv run edge_grip_magnets.py
+uv run --extra viewer edge_grip_magnets.py --view --view-state loaded
+uv run edge_grip_magnets.py --interference 0.03
+```
+
+Insert each magnet from its nearest side, past the catch and against the
+center stop. If insertion is too tight, lower the interference; the wallet
+uses `--magnet-interference 0.03` for the same adjustment. The range is
+0–0.15 mm. Printer tolerances, magnet coatings and PLA flex affect the fit;
+the release force and long-term retention need a physical trial.
+
+To remove a magnet, insert a thin blade (approximately **1.2 mm wide ×
+0.4 mm thick**) through the small groove below the side entry. Press the
+flat catch pad toward the wallet bottom, about **0.6 mm**, while drawing
+the magnet outward. A spare magnet against the outside of the PLA face
+can help pull the recessed magnet toward the entry. Nothing protrudes
+from the installed plate.
+
+Generated output directories end in `_edge_20x10`, separate from the
+small-magnet exports. `wallet_print.3mf` contains four printed parts and
+there is no magnet-tray export. The `stowed` and `raised` viewer states
+include magnet proxies for inspection; those proxies are excluded from
+the print files.
+
+Six-card examples:
+
+- [Hinged clip](models/parametric_wallet_6_cards_hinged_edge_20x10.3mf)
+- [PLA/TPU clip](models/parametric_wallet_6_cards_mixed_edge_20x10.3mf)
+- [Hinged clip with tracker and flush fixed plate](models/parametric_wallet_6_cards_hinged_tracker_flush_edge_20x10.3mf)
+- [PLA/TPU clip with tracker and flush fixed plate](models/parametric_wallet_6_cards_mixed_tracker_flush_edge_20x10.3mf)
+
+![Cutaway of the direct-loading pockets, showing integral ribs and arch catches](docs/edge_grip_magnets.png)
 
 Use **`back_wall=4.4`**, or **`--back-wall 4.4`**, to make the fixed side-loading
 plate **flush with the surrounding wallet back**. The minimum wall is
