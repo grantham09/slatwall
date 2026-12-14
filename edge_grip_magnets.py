@@ -1,14 +1,14 @@
 """Direct side loading for two 20 x 10 x 2 mm magnets on each clip face.
 
 Coordinates match magnetic_money_clip: X is upright jaw length, Y is the
-loading direction, and Z is plate thickness. Grips and release catches
-are part of the plate; there are no loose carriers or covers.
+loading direction, and Z is plate thickness. Integral release catches
+retain the magnets in smooth pockets; there are no loose carriers or covers.
 """
 from math import isfinite, sqrt
 
 from build123d import (
     Align, Bezier, Box, BuildLine, Color, Compound, Mesher, Plane, Polygon,
-    Polyline, Pos, Rectangle, Rot, export_step, extrude, fillet, loft,
+    Polyline, Pos, Rot, export_step, extrude, fillet,
     make_face, offset,
 )
 
@@ -18,8 +18,8 @@ from side_loading_magnets import depth_prism, handed
 MAGNET_SIZE = (20.0, 10.0, 2.0)
 BACKING = .8
 FACE_SKIN = .8
-CHANNEL_DEPTH = 2.2
-PLATE_THICKNESS = 3.8
+CHANNEL_DEPTH = MAGNET_SIZE[2]  # Exact nominal thickness, without friction ribs.
+PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
 MAGNET_ROW = 40.0
 CENTER_SPINE_WIDTH = 3.0
 CHANNEL_END = -CENTER_SPINE_WIDTH/2
@@ -27,10 +27,8 @@ CHANNEL_HALF_HEIGHT = MAGNET_SIZE[0]/2+.1
 MAGNET_Y = -(CENTER_SPINE_WIDTH/2+.1+MAGNET_SIZE[1]/2)
 MAGNET_OUTER_Y = MAGNET_Y-MAGNET_SIZE[1]/2
 MAGNET_LOW_X = MAGNET_ROW-MAGNET_SIZE[0]/2
-MAGNET_SEAT_Z = PLATE_THICKNESS-FACE_SKIN-MAGNET_SIZE[2]
+MAGNET_SEAT_Z = BACKING
 ENTRY_Y = -clip.WIDTH/2
-GRIP_INTERFERENCE = .05
-GRIP_HEIGHT = MAGNET_SEAT_Z-BACKING+GRIP_INTERFERENCE
 BEAM_WIDTH = .8
 BEAM_Z = BACKING+.3
 BEAM_DEPTH = CHANNEL_DEPTH-.6
@@ -54,7 +52,6 @@ def channel(side=-1):
     half = CHANNEL_HALF_HEIGHT
     return handed(depth_prism([
         (MAGNET_ROW-half, low), (MAGNET_ROW+half, low),
-        (MAGNET_ROW+half+CHANNEL_DEPTH/2, (low+high)/2),
         (MAGNET_ROW+half, high), (MAGNET_ROW-half, high),
     ], ENTRY_Y-.2, CHANNEL_END), side)
 
@@ -112,9 +109,7 @@ def tool_channel(half_width=clip.WIDTH/2, side=-1):
     low = MAGNET_LOW_X-1.9
     high = MAGNET_LOW_X-.6
     low_z, high_z = BACKING+.2, PLATE_THICKNESS-FACE_SKIN-.2
-    middle = (low_z+high_z)/2
     profile = [(low, low_z), (high, low_z),
-               (high+(high_z-low_z)/2, middle),
                (high, high_z), (low, high_z)]
     return handed(depth_prism(profile, -half_width-.2, TOOL_TIP_Y+.4), side)
 
@@ -124,28 +119,8 @@ def plate_cavities():
                      for shape in (channel(side), latch_relief(side), tool_channel(side=side))])
 
 
-def grip_ribs(side=-1, interference=GRIP_INTERFERENCE):
-    """Shallow tapered ribs flex the 0.8 mm skin by a small interference.
-
-    These are supported thickenings of the wall, not thin freestanding
-    tabs. Both insertion ramps and upright overhangs are at most 45 degrees.
-    """
-    if not isfinite(interference) or not 0 <= interference <= .15:
-        raise ValueError('Use rib interference between 0 and 0.15 mm')
-    height = MAGNET_SEAT_Z-BACKING+interference
-    ribs = []
-    for x in (MAGNET_LOW_X+3, MAGNET_LOW_X+17):
-        for y in (MAGNET_OUTER_Y+2, MAGNET_Y+MAGNET_SIZE[1]/2-2):
-            ribs.append(handed(loft([
-                Pos(x, y, BACKING-.02)*Rectangle(2.0, 1.4),
-                Pos(x, y, BACKING+height)*Rectangle(1.0, .4),
-            ], ruled=True), side))
-    return ribs
-
-
-def plate_features(interference=GRIP_INTERFERENCE):
-    return Compound([shape for side in (-1, 1)
-                     for shape in [latch(side), *grip_ribs(side, interference)]])
+def plate_features():
+    return Compound([latch(side) for side in (-1, 1)])
 
 
 def magnets(side=None):
@@ -205,7 +180,7 @@ def round_wallet_access_edges(body, half_width, back_wall, radius=.6):
     return fillet(rims, radius)
 
 
-def make_fit_test(wallet_width=58.98, back_wall=2.4, interference=GRIP_INTERFERENCE):
+def make_fit_test(wallet_width=58.98, back_wall=2.4):
     if wallet_width < clip.WIDTH+2 or not isfinite(wallet_width):
         raise ValueError('Fit-test wallet width must be at least 39 mm')
     half = wallet_width/2
@@ -219,7 +194,7 @@ def make_fit_test(wallet_width=58.98, back_wall=2.4, interference=GRIP_INTERFERE
     depth = min(back_wall, PLATE_THICKNESS)
     body = body-placement*plate_cavities()-placement*access_cavities(half, depth)
     body = placement*round_wallet_access_edges(placement.inverse()*body, half, depth)
-    body = body.fuse(placement*plate_features(interference))
+    body = body.fuse(placement*plate_features())
     if not body.is_valid or len(body.solids()) != 1:
         raise ValueError('The direct-magnet fit test must be one connected solid')
     bottom = ARCH_BASE_X-2
@@ -229,12 +204,12 @@ def make_fit_test(wallet_width=58.98, back_wall=2.4, interference=GRIP_INTERFERE
     body = body & window
     shift = Pos(-bottom, 0, 0)
     upright = Rot(0, 0, -90)*Rot(0, -90, 0)*shift*body
-    upright.label, upright.color = 'PLA - Upright 20 x 10 edge-grip fit test', Color(.43, .61, .75)
+    upright.label, upright.color = 'PLA - Upright 20 x 10 latch-only fit test', Color(.43, .61, .75)
     return upright, shift*placement
 
 
-def design_report(interference=GRIP_INTERFERENCE):
-    return {'type': 'edge', 'variant': '20x10x2 direct edge grip',
+def design_report():
+    return {'type': 'edge', 'variant': '20x10x2 smooth pocket with integral latch',
             'magnet_size_mm': list(MAGNET_SIZE), 'magnet_count': 4,
             'magnets_per_plate': 2, 'carrier_count': 0, 'inserts_per_plate': 0,
             'center_spine_width_mm': CENTER_SPINE_WIDTH,
@@ -243,13 +218,16 @@ def design_report(interference=GRIP_INTERFERENCE):
             'money_face_skin_mm': FACE_SKIN, 'channel_depth_mm': CHANNEL_DEPTH,
             'plate_thickness_mm': PLATE_THICKNESS,
             'minimum_magnet_to_money_face_mm': FACE_SKIN,
-            'magnet_retention': 'integral tapered grip ribs and two-root arch catch',
-            'rib_interference_mm': interference,
+            'magnet_retention': 'two-root arch catch; smooth pocket faces without friction ribs',
+            'nominal_thickness_clearance_mm': 0.0,
+            'friction_rib_count': 0,
             'latch_engagement_mm': TOOTH_MAX_X-MAGNET_LOW_X,
             'release_travel_mm': RELEASE_TRAVEL,
             'release_tool_example_mm': [TOOL_WIDTH, TOOL_THICKNESS],
             'access': 'one direct-loading opening on each side of each plate',
-            'upright_channel_roof_degrees': 45,
+            'magnet_pocket_roof': 'flat bridge',
+            'magnet_pocket_bridge_span_mm': CHANNEL_DEPTH,
+            'tool_groove_bridge_span_mm': round(CHANNEL_DEPTH-.4, 2),
             'upright_latch_arm_degrees': 45, 'loose_printed_parts': 0}
 
 
@@ -260,12 +238,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wallet-width', type=float, default=58.98)
     parser.add_argument('--back-wall', type=float, default=2.4)
-    parser.add_argument('--interference', type=float, default=GRIP_INTERFERENCE)
     parser.add_argument('--output', type=Path, default=Path('output/edge_grip_fit_test'))
     parser.add_argument('--view', action='store_true')
     parser.add_argument('--view-state', choices=('print', 'loaded'), default='print')
     args = parser.parse_args(argv)
-    body, placement = make_fit_test(args.wallet_width, args.back_wall, args.interference)
+    body, placement = make_fit_test(args.wallet_width, args.back_wall)
     args.output.mkdir(parents=True, exist_ok=True)
     export_step(body, args.output/'edge_grip_fit_test.step')
     mesh = Mesher()
@@ -277,9 +254,15 @@ def main(argv=None):
     export_step(loaded, args.output/'edge_grip_loaded.step')
     report = {'magnet_size_mm': list(MAGNET_SIZE), 'magnet_count': 2,
               'plate_thickness_mm': PLATE_THICKNESS, 'face_skin_mm': FACE_SKIN,
-              'backing_mm': BACKING, 'rib_interference_mm': args.interference,
+              'backing_mm': BACKING, 'channel_depth_mm': CHANNEL_DEPTH,
+              'nominal_thickness_clearance_mm': 0.0, 'friction_rib_count': 0,
+              'magnet_pocket_roof': 'flat bridge',
+              'magnet_pocket_bridge_span_mm': CHANNEL_DEPTH,
+              'tool_groove_bridge_span_mm': round(CHANNEL_DEPTH-.4, 2),
               'release_travel_mm': RELEASE_TRAVEL, 'loose_printed_parts': 0,
               'notes': ['Print upright, with support disabled in both loading channels.',
+                        'The flat magnet-pocket roofs bridge 2.0 mm between the PLA skins; tool grooves bridge 1.6 mm.',
+                        'The smooth pocket is exactly 2.0 mm deep in CAD; actual fit depends on print and magnet tolerances.',
                         'Fit and release force need a trial with the actual magnets and filament.',
                         'Press the catch down through the side tool groove.',
                         'A spare magnet against the outside skin can draw the seated magnet toward the entry for removal.']}

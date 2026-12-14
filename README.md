@@ -738,7 +738,7 @@ or tracker thickness moves the entire clip to the new back wall.
 
 ![Section comparing the previous 0.4 mm face with the updated 0.8 mm face](docs/magnet_face_skin.png)
 
-#### Large magnets with integral edge grips
+#### Large magnets with integral latches
 
 `--magnet-loading edge` selects a separate **20 × 10 × 2 mm magnet variant**
 for either clip. Each face holds two parallel bars, **four magnets total**,
@@ -747,24 +747,29 @@ with a solid 3 mm center rib. The existing small-magnet design remains the defau
 ```sh
 uv run parametric_wallet.py --cards 6 --clip mixed --magnet-loading edge
 uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot \
-  --magnet-loading edge --back-wall 3.8
+  --magnet-loading edge --back-wall 3.6
 uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed \
   --magnet-loading edge --view --view-state stowed
 ```
 
-The plates are **3.8 mm thick**, including **0.8 mm money-facing PLA** and
-at least **0.8 mm backing**. A `--back-wall 3.8` setting recesses the fixed
-plate flush with the wallet. The channels are 2.2 mm deep; shallow tapered
-ribs provide a nominal **0.05 mm interference** against the magnet backs.
-An integral two-root arch catch stops each magnet from sliding back out.
-The continuous PLA face takes the magnetic pull, so retention does not rely
-on friction alone. There are **no separate trays or covers**.
+The plates are **3.6 mm thick**, including **0.8 mm money-facing PLA** and
+at least **0.8 mm backing**. A `--back-wall 3.6` setting recesses the fixed
+plate flush with the wallet. A previous 3.8 mm wall setting remains valid
+and adds 0.2 mm of backing. The smooth channels are **exactly 2.0 mm deep
+in CAD**, matching the magnets' nominal thickness with no added depth
+clearance or internal friction ribs. Each plate is 0.2 mm thinner than
+the original edge variant; both PLA wall thicknesses are preserved.
+An integral two-root arch catch stops each magnet from sliding back out,
+and the continuous PLA face takes the magnetic pull. There are **no separate
+trays or covers**.
 
-Both plates print upright. Channel roofs, catch undersides and arch arms
-use 45-degree slopes to reduce support inside the pockets. Keep slicer
-supports out of those channels and spring clearances. The projecting card
+Both plates print upright. The magnet pockets have **flat roofs**, bridging
+only **2.0 mm** between the PLA skins; the small tool grooves bridge **1.6 mm**.
+The former peaked roofs have been removed. Catch undersides and arch arms
+retain their 45-degree slopes, and the outside wallet entries remain rounded.
+Keep slicer supports out of those channels and spring clearances. The projecting card
 button can still use slicer support. On mixed-filament wallets, assign only
-the part labelled **TPU 95A** to TPU; the magnet grips remain PLA.
+the part labelled **TPU 95A** to TPU; the magnet catches remain PLA.
 
 Start with the small [upright fit test](models/edge_grip_magnet_fit_test.3mf)
 and your actual magnets:
@@ -772,14 +777,15 @@ and your actual magnets:
 ```sh
 uv run edge_grip_magnets.py
 uv run --extra viewer edge_grip_magnets.py --view --view-state loaded
-uv run edge_grip_magnets.py --interference 0.03
 ```
 
 Insert each magnet from its nearest side, past the catch and against the
-center stop. If insertion is too tight, lower the interference; the wallet
-uses `--magnet-interference 0.03` for the same adjustment. The range is
-0–0.15 mm. Printer tolerances, magnet coatings and PLA flex affect the fit;
-the release force and long-term retention need a physical trial.
+center stop. The exact nominal thickness removes the earlier 0.2 mm depth
+slack, but printer tolerances and magnet coatings still affect the real fit.
+Try the sample first: a 2.0 mm CAD opening can print tight. The small
+in-plane loading clearances remain, and rattle-free retention and release
+force need a physical trial. The former `--interference` and
+`--magnet-interference` options have been removed with the ribs.
 
 To remove a magnet, insert a thin blade (approximately **1.2 mm wide ×
 0.4 mm thick**) through the small groove below the side entry. Press the
@@ -801,7 +807,7 @@ Six-card examples:
 - [Hinged clip with tracker and flush fixed plate](models/parametric_wallet_6_cards_hinged_tracker_flush_edge_20x10.3mf)
 - [PLA/TPU clip with tracker and flush fixed plate](models/parametric_wallet_6_cards_mixed_tracker_flush_edge_20x10.3mf)
 
-![Cutaway of the direct-loading pockets, showing integral ribs and arch catches](docs/edge_grip_magnets.png)
+![Cutaway of the smooth direct-loading pockets and integral arch catches](docs/edge_grip_magnets.png)
 
 Use **`back_wall=4.4`**, or **`--back-wall 4.4`**, to make the fixed side-loading
 plate **flush with the surrounding wallet back**. The minimum wall is
@@ -946,8 +952,9 @@ front of each magnet, giving a minimum 1.1 mm magnet-to-money-face distance
 including the plate skin. This extra spacing can reduce magnetic pull; test
 the snap retention and holding strength with the fit sample and actual magnets.
 
-The upright channels and port seats have **45-degree roofs** on both
-plates. The hinged closing plate now stands upright beyond the second
+The default 10 × 5 mm tray channels and port seats have **45-degree roofs**
+on both plates. The 20 × 10 mm `edge` variant uses the flat bridges described
+above. The hinged closing plate now stands upright beyond the second
 joint, removing its former **12.8 mm channel and 14.2 mm port-seat bridges**.
 Three closing bearings support its centre and outside corners. The two
 intervening shoulders slope upward below the first loading row, and small

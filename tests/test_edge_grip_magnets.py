@@ -48,11 +48,10 @@ class EdgeGripTests(unittest.TestCase):
             align=(Align.CENTER, Align.CENTER, Align.MIN))
         cls.body = (blank-edge.plate_cavities()).fuse(edge.plate_features())
         cls.latches = Compound([edge.latch(s) for s in (-1, 1)])
-        cls.ribs = Compound([r for s in (-1, 1) for r in edge.grip_ribs(s)])
         cls.frame = blank-edge.plate_cavities()-cls.latches
         # Subtract coincident spring roots in mesh space: the artificial
         # CAD subtraction leaves zero-width seams at the shared roots.
-        cls.frame_mesh = mesh_solid(cls.body)-mesh_solid(cls.latches)-mesh_solid(cls.ribs)
+        cls.frame_mesh = mesh_solid(cls.body)-mesh_solid(cls.latches)
         cls.catch_mesh = {s: {t: mesh_solid(edge.latch(s), t) for t in (0, edge.RELEASE_TRAVEL)}
                           for s in (-1, 1)}
 
@@ -71,18 +70,20 @@ class EdgeGripTests(unittest.TestCase):
         self.assertAlmostEqual(common(self.body, spine), spine.volume, places=5)
         self.assertAlmostEqual(sum(m.volume for m in edge.magnets()), 8*10*5*2)
 
-    def test_grip_interference_is_local_and_tooth_blocks_unpressed_exit(self):
+    def test_smooth_pocket_fits_exact_magnet_thickness_and_latch_blocks_exit(self):
         for side in (-1, 1):
             magnet = edge.magnets(side)[0]
             self.assertLess(common(self.frame, magnet), 1e-6)
-            interference = common(self.body, magnet)
-            self.assertGreater(interference, .01)
-            self.assertLess(interference, .2)
-            self.assertAlmostEqual(interference, common(self.ribs, magnet), places=5)
-            self.assertGreater(common(self.body, Pos(0, side*.5, 0)*magnet), interference+.1)
-        for invalid in (-.01, .16, float('nan')):
-            with self.assertRaises(ValueError):
-                edge.grip_ribs(interference=invalid)
+            self.assertLess(common(self.body, magnet), 1e-6)
+            # A magnet displaced through either broad face immediately
+            # meets the full wall: there is no former 0.2 mm depth slack.
+            for delta in (-.02, .02):
+                self.assertAlmostEqual(common(self.body, Pos(0, 0, delta)*magnet), 4.0, places=5)
+            self.assertGreater(common(self.body, Pos(0, side*.5, 0)*magnet), .1)
+        self.assertEqual(edge.CHANNEL_DEPTH, 2.0)
+        self.assertEqual(edge.PLATE_THICKNESS, 3.6)
+        self.assertEqual(edge.BACKING, .8)
+        self.assertEqual(edge.FACE_SKIN, .8)
 
     def test_depressed_catch_clears_frame_and_complete_magnet_exit(self):
         for side in (-1, 1):
@@ -92,6 +93,16 @@ class EdgeGripTests(unittest.TestCase):
                 magnet = mesh_solid(Pos(0, side*distance, 0)*edge.magnets(side)[0])
                 self.assertLess(abs((magnet ^ self.frame_mesh).volume()), 1e-5)
                 self.assertLess(abs((magnet ^ catch).volume()), 1e-5)
+
+    def test_roof_bridges_the_two_mm_gap_without_an_angled_peak(self):
+        roof_x = edge.MAGNET_ROW+edge.MAGNET_SIZE[0]/2+.1
+        for side in (-1, 1):
+            roof = edge.handed(Pos(roof_x+.01, -10, 1.8)*Box(.02, 16, 2), side)
+            air = Pos(-.02, 0, 0)*roof
+            self.assertAlmostEqual(common(self.body, roof), roof.volume, places=6)
+            self.assertLess(common(self.body, air), 1e-7)
+            self.assertAlmostEqual(edge.tool_channel(side=side).bounding_box().max.X,
+                                   edge.MAGNET_LOW_X-.6, places=6)
 
     def test_blade_reaches_actual_release_pad_below_the_magnet(self):
         for side in (-1, 1):
@@ -110,7 +121,7 @@ class EdgeGripTests(unittest.TestCase):
                 self.assertLess(common(edge.magnets(side)[0], tool), 1e-7)
 
     def test_fit_sample_prints_upright_as_one_manifold_part(self):
-        for wall in (2.4, 3.8):
+        for wall in (2.4, 3.6, 3.8):
             sample, _ = edge.make_fit_test(back_wall=wall)
             self.assertTrue(sample.is_valid)
             self.assertEqual(len(sample.solids()), 1)
@@ -126,7 +137,7 @@ class EdgeWalletTests(unittest.TestCase):
     def setUpClass(cls):
         cls.builds = [wallet.make_wallet(wallet.WalletParameters(
             card_count=n, tracker_slot=True, back_wall=wall, magnet_loading='edge'), style)
-            for n, wall, style in ((3, 2.4, 'hinged'), (9, 3.8, 'mixed'))]
+            for n, wall, style in ((3, 2.4, 'hinged'), (9, 3.6, 'mixed'))]
 
     def test_both_clip_styles_preserve_upright_printing_and_have_no_trays(self):
         for build in self.builds:
@@ -145,9 +156,14 @@ class EdgeWalletTests(unittest.TestCase):
             for mount, body in zip(build.magnet_mounts, (build.case, moving)):
                 origin = mount.position
                 upright = (mount*Pos(1, 0, 0)).position-origin
-                self.assertAlmostEqual(abs(upright.Z), 1, places=6)
+                self.assertAlmostEqual(upright.Z, 1, places=6)
                 skin = mount*Pos(edge.MAGNET_ROW, 0, edge.PLATE_THICKNESS-.4)*Box(20, 23, .8)
                 self.assertAlmostEqual(common(body, skin), skin.volume, places=5)
+                for magnet in edge.magnets():
+                    installed = mount*magnet
+                    self.assertLess(common(body, installed), 1e-6)
+                    for delta in (-.02, .02):
+                        self.assertAlmostEqual(common(body, mount*Pos(0, 0, delta)*magnet), 4.0, places=5)
             cards = wallet.make_cards(build.parameters)+[wallet.make_tracker_card(build.parameters)]
             for card in cards:
                 self.assertLess(common(build.case, card), 1e-6)
@@ -156,10 +172,10 @@ class EdgeWalletTests(unittest.TestCase):
         self.assertEqual(wallet.WalletParameters().magnet_loading, 'side')
         self.assertEqual(wallet.WalletParameters().clip_plate_thickness, 4.4)
         with patch.object(wallet, 'export_design', return_value=(None, {})) as export:
-            wallet.main(['--clip', 'mixed', '--magnet-loading', 'edge', '--magnet-interference', '.03'])
+            wallet.main(['--clip', 'mixed', '--magnet-loading', 'edge'])
             params, style, output = export.call_args.args
             self.assertEqual(style, 'mixed')
-            self.assertEqual(params.magnet_grip_interference, .03)
+            self.assertEqual(params.clip_plate_thickness, 3.6)
             self.assertEqual(output.name, '6_cards_mixed_edge_20x10')
         for args in (['--magnet-loading', 'edge'],
                      ['--clip', 'mixed', '--magnet-loading', 'edge', '--view-state', 'trays']):
