@@ -471,9 +471,30 @@ reliability; the assembled wallet still needs a physical trial.
 It does not import the Cascade STL. Set `WalletParameters(card_count=3)`
 through `card_count=9`, or use `--cards` on the command line.
 
-The card-contact fingers are inside the case. A compact, rounded
-**8 × 5 mm thumb button** projects **1.5 mm** from the front and travels
-along a narrow **arc slot**.
+The card-contact fingers are inside the case. A **12 × 6.4 mm oval thumb
+button** travels along a narrow **arc slot**. Its **2.4 mm-thick pad** rolls
+smoothly toward the wallet around its outside. It projects **2.7 mm** from
+the front, including the unchanged 0.3 mm running clearance.
+
+The shallow **0.4 mm thumb valley** rises directly into two rounded
+shoulders in a slice through the button. The shoulders immediately curve
+back toward the wallet, with no flat band around the dip. The crests span
+about **9.2 × 4.9 mm**, and the center retains **2 mm of material**. The
+front valley and shoulders form one continuous curve; the rear roll joins
+it with matching tangent and curvature and ends at a flat seat for the stem.
+The lifter uses finer mesh sampling to preserve this shallow curve in
+the exported print files.
+
+`button_width`, `button_height`, `button_thickness`, `button_edge_radius`
+and `button_dish_depth` control the pad. Set the dish depth to zero for a
+flat capsule face. `button_edge_radius` controls nominal shoulder rounding;
+the dished profile uses blended curves rather than fixed-radius arcs.
+Rounding is limited automatically for thinner pads. `edge_radius=0`
+disables the case fillets and the extra rim fillets of a flat button.
+
+![Earlier inset dip and the continuous oval valley with rolled shoulders](docs/wallet_thumb_button.png)
+
+![Button slice showing a high valley between two rounded crests](docs/wallet_thumb_button_section.png)
 
 ![Native wallet arc slot and thumb button](docs/parametric_wallet_front.png)
 
@@ -515,7 +536,7 @@ the crest, `card_rest_z` and `travel_degrees` control the rise and spread.
 
 ![Quadratic cam profiles and progressive lift compared with the previous round toes](docs/quadratic_lifter_motion.png)
 
-![Extended internal lifter and compact button](docs/parametric_wallet_lifter.png)
+![Extended internal lifter and rounded thumb pad](docs/parametric_wallet_lifter.png)
 
 Defaults fit nominal **53.98 × 85.6 mm ID-1 cards**, with **0.8 mm pitch**
 per card. The case is about **59 × 97.2 mm** in width and height. Adjust
@@ -599,7 +620,7 @@ stack position for the reversed fan. Shifting the stack rearward can make
 adjacent cards contact the same higher step.
 
 The thumb button rotates the internal cam through 55 degrees. At full
-travel, cards rise about **13.3–31.2 mm**, from front to back. The compact
+travel, cards rise about **13.3–31.2 mm**, from front to back. The thumb
 button and its **3.2 mm stem** sit at `button_x=0.0`, `button_z=3.2`, keeping
 0.8 mm of material around the stem in the parabolic front finger and room
 to round the slot rim. The button lever radius is **21.0 mm**, and its full
@@ -964,7 +985,7 @@ With `--tracker-slot`, default export directory names end in `_tracker`
 exports without the option use their original directory names.
 
 Print upright as exported. The internal rocker starts on the bed. There
-is no modeled support under the compact button; use slicer-generated
+is no modeled support under the thumb button; use slicer-generated
 support as needed. After cooling, gently free the captive lifter. Keep
 slicer support and brim out of the pivot, cam clearances, arc slot and
 face relief cuts. The horizontal pivot has short bridge spans that need
@@ -974,7 +995,7 @@ Checks cover all seven card capacities, the lifter's swept travel, actual
 cam contact heights within the 0.001 mm profile tolerance, progressive early
 rise, curved-profile pivot backing, larger stagger for fewer
 cards, 0.76 mm stock positioned against the button-side wall, a supported
-button neck, extended internal fingers and compact button size, rounded
+button neck, extended internal fingers and rounded thumb pad, rounded
 outer edges, a clear card chamber and a solid front wall below the relief, both clip
 mounts at 3/6/9 cards, relief through both broad faces, full-thickness
 continuous side guides, stowed rounded card corners, lip engagement, room

@@ -2,7 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
-from itertools import combinations
+from itertools import combinations, product
 from pathlib import Path
 from types import SimpleNamespace
 import os
@@ -106,7 +106,7 @@ class NativeWalletTests(unittest.TestCase):
         self.assertAlmostEqual(gaps[0]/gaps[-1], 4)
         self.assertAlmostEqual(spans[0], 17.8486, places=4)
 
-    def test_extended_internal_lifter_keeps_a_compact_supported_button(self):
+    def test_extended_internal_lifter_keeps_the_thumb_button_connected(self):
         for n, build in self.plain.items():
             with self.subTest(cards=n):
                 p = build.parameters
@@ -119,12 +119,17 @@ class NativeWalletTests(unittest.TestCase):
                 # All fingers extend internally; the spread stays unchanged.
                 self.assertAlmostEqual(p.longest_toe_x, -23-3.5)
                 self.assertAlmostEqual(p.shortest_toe_x, -.6-3.5)
-                thumb = Pos(p.button_x, -p.axial_clearance-p.button_thickness/2,
-                            p.button_z)*Box(3, .5, 2)
-                self.assertAlmostEqual(volume_common(build.lifter, thumb), thumb.volume, places=5)
-                exterior = build.lifter & (Pos(0, -1, 5)*Box(100, 1, 20))
-                self.assertAlmostEqual(exterior.bounding_box().size.X, 8, places=5)
-                self.assertAlmostEqual(exterior.bounding_box().size.Z, 5, places=5)
+                # Check material around the thumb contact without computing
+                # expensive spline/box intersections for a contained probe.
+                for x, y, z in product((-1.5, 0, 1.5), (-.25, 0, .25), (-1, 0, 1)):
+                    self.assertTrue(build.lifter.is_inside((p.button_x+x,
+                        -p.axial_clearance-p.button_thickness/2+y, p.button_z+z)))
+                # Include the entire pad; intersect only the analytic stem
+                # behind it rather than trimming nearly tangent shoulders.
+                exterior = build.lifter & (Pos(0, -p.axial_clearance-p.button_thickness/2-.025,
+                                               p.button_z)*Box(100, p.button_thickness+.15, 20))
+                self.assertAlmostEqual(exterior.bounding_box().size.X, p.button_width, places=5)
+                self.assertAlmostEqual(exterior.bounding_box().size.Z, p.button_height, places=5)
 
     def test_case_face_perimeters_and_mouth_rims_are_rounded(self):
         for build in [*self.plain.values(), *self.clips.values()]:

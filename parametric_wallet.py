@@ -14,9 +14,9 @@ import json
 import numpy as np
 
 from build123d import (
-    Align, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
-    EllipticalCenterArc, GeomType, Mesher, Plane, Polygon, Polyline, Pos, Rectangle,
-    RectangleRounded, Rot, Shape, export_step, extrude, fillet, import_step, make_face, offset,
+    Align, Axis, Bezier, Box, BuildLine, CenterArc, Circle, Color, Compound, Cylinder,
+    EllipticalCenterArc, Face, GeomType, Matrix, Mesher, Plane, Polygon, Polyline, Pos, Rectangle,
+    RectangleRounded, Rot, Shape, Shell, Solid, export_step, extrude, fillet, import_step, make_face, offset, revolve,
 )
 
 import magnetic_money_clip as hinged
@@ -25,6 +25,7 @@ import side_loading_magnets as side_load
 
 
 CAM_PROFILE_TOLERANCE = .001  # Maximum chord deviation from the quadratic, in mm.
+BUTTON_MESH_DEFLECTION = .001  # Resolve the shallow thumb dish in printed meshes.
 
 
 @dataclass(frozen=True)
@@ -56,9 +57,11 @@ class WalletParameters:
     lifter_crest_spread: float = 1.0  # Total X separation sets initial rise across the stack.
     button_x: float = 0.0
     button_z: float = 3.2  # Keep a 0.8 mm stem surround and room to round the slot rim.
-    button_width: float = 8.0
-    button_height: float = 5.0
-    button_thickness: float = 1.2
+    button_width: float = 12.0
+    button_height: float = 6.4
+    button_thickness: float = 2.4
+    button_edge_radius: float = 1.0
+    button_dish_depth: float = 0.4
     button_stem_diameter: float = 3.2
     top_catches: bool = True
     catch_length: float = 24.0
@@ -146,6 +149,19 @@ class WalletParameters:
         if (abs(self.longest_toe_x) >= self.card_width/2
                 or self.pivot_x+self.hub_radius+self.radial_clearance >= self.inner_width/2):
             raise ValueError('The card cavity must contain the lifter and its pivot clearance')
+        if any(not isfinite(value) or value <= .2 for value in
+               (self.button_width, self.button_height, self.button_thickness)):
+            raise ValueError('Thumb-button dimensions must be finite and greater than 0.2 mm')
+        if not isfinite(self.button_edge_radius) or self.button_edge_radius < 0:
+            raise ValueError('The thumb-button edge radius must be finite and nonnegative')
+        if (not isfinite(self.button_dish_depth) or self.button_dish_depth < 0
+                or self.button_dish_depth > min(self.button_thickness-.8, .3*self.button_thickness)+1e-6):
+            raise ValueError('Keep thumb-dish depth within 30% of pad thickness and leave at least 0.8 mm behind it')
+        if not isfinite(self.button_stem_diameter) or self.button_stem_diameter <= 0:
+            raise ValueError('The button stem diameter must be finite and positive')
+        if (self.button_dish_depth and min(self.button_width, self.button_height)*self.button_back_seat_fraction/2
+                < self.button_stem_diameter/2+.1):
+            raise ValueError('Increase button size or reduce shoulder rounding to leave a full seat around the stem')
         if self.button_z+self.button_stem_diameter/2 > self.card_rest_z:
             raise ValueError('The thumb-button stem must stay below the resting cards')
         if self.button_z-self.button_height/2 < -1e-6:
@@ -263,6 +279,29 @@ class WalletParameters:
     @property
     def button_home_angle(self):
         return degrees(atan2(self.button_z-self.pivot_z, self.button_x-self.pivot_x))
+
+    @property
+    def button_rim_radius(self):
+        if self.edge_radius == 0:
+            return 0
+        return min(self.button_edge_radius, self.button_thickness*.45,
+                   min(self.button_width, self.button_height)/4,
+                   .9*(min(self.button_width, self.button_height)/2-.1))
+
+    @property
+    def button_shoulder_scale(self):
+        # Nominal rounding controls shoulder width in the freeform profile.
+        return min(1.35, 6.4*self.button_rim_radius/min(self.button_width, self.button_height))
+
+    @property
+    def button_back_seat_fraction(self):
+        return max(.55, min(.9, 1-.35*self.button_shoulder_scale))
+
+    @property
+    def button_dish_size(self):
+        # Distance between the rounded crests, at t=1/2 of the front curve.
+        crest = (63-13.8*self.button_shoulder_scale)/64
+        return self.button_width*crest, self.button_height*crest
 
     @property
     def rim_radius(self):
@@ -702,6 +741,60 @@ def lifter_profile(p, index):
     return make_face(edges)
 
 
+def button_profile_points(p):
+    """Continuous radial valley, crest and rear roll; radius is normalized.
+
+    The front is one degree-six curve. It reaches its only outward crest
+    at t=1/2, with no flat band between the valley and the outer shoulder.
+    Rear controls match its first two derivatives after rescaling time,
+    then meet the flat stem seat with zero slope and curvature.
+    """
+    front = -p.axial_clearance-p.button_thickness
+    depth, rounding = p.button_dish_depth, p.button_shoulder_scale
+    radii = (0, 1-.7*rounding, 1-.4*rounding, 1-.15*rounding,
+             1-.04*rounding, 1, 1)
+    face = [(r, front+depth*c) for r, c in
+            zip(radii, (1, 1, .05, -.425, -.75, 1.5, 3))]
+    side, back = face[-1][1], -p.axial_clearance
+    time_scale = min(1, (back-side)/(3*depth))
+    step = side-face[-2][1]
+    seat = p.button_back_seat_fraction
+    rear = [(1, side), (1, side+time_scale*step),
+            (1+time_scale**2*(radii[-3]-1),
+             side+2*time_scale*step+time_scale**2*(side-2*face[-2][1]+face[-3][1])),
+            (seat+(1-seat)*17/35, back),
+            (seat+(1-seat)*.2, back), (seat+(1-seat)*3/35, back), (seat, back)]
+    return face, rear
+
+
+def make_thumb_button(p):
+    """Oval pillow whose valley rises directly into rolled shoulders."""
+    if p.button_dish_depth:
+        face, rear = button_profile_points(p)
+        with BuildLine() as outline:
+            Bezier(*face)
+            Bezier(*rear)
+            Polyline(rear[-1], (0, -p.axial_clearance), face[0])
+        body = revolve(make_face(outline.edges()), axis=Axis.Y)
+        oval = body.transform_geometry(Matrix([
+            [p.button_width/2, 0, 0, 0], [0, 1, 0, 0],
+            [0, 0, p.button_height/2, 0], [0, 0, 0, 1]]))
+        # Affine scaling converts the flat seat to a spline surface too.
+        # Restore its analytic plane for dependable stem construction.
+        faces = oval.faces()
+        back = next(face for face in faces if face.bounding_box().size.Y < 1e-5)
+        oval = Solid(Shell([Face(back.outer_wire()) if face == back else face for face in faces]))
+        return Pos(p.button_x, 0, p.button_z)*oval
+    button = Pos(p.button_x, 0, p.button_z)*y_extrude(
+        RectangleRounded(p.button_width, p.button_height,
+                         min(p.button_width, p.button_height)/2-.1),
+        -p.axial_clearance-p.button_thickness, p.button_thickness)
+    if p.button_rim_radius:
+        caps = [edge for edge in button.edges() if edge.bounding_box().size.Y < 1e-5]
+        button = fillet(caps, p.button_rim_radius)
+    return button
+
+
 def make_lifter(p):
     fingers = []
     for i in range(p.card_count):
@@ -712,13 +805,20 @@ def make_lifter(p):
         p.pin_diameter/2+p.radial_clearance, p.card_back_y-p.card_front_y+.2)
     stem = y_cylinder(p.button_x, -p.axial_clearance, p.button_z,
                       p.button_stem_diameter/2, p.card_front_y+p.axial_clearance+.4)
-    button = Pos(p.button_x, 0, p.button_z)*y_extrude(
-        RectangleRounded(p.button_width, p.button_height, p.button_height/2-.1),
-        -p.axial_clearance-p.button_thickness, p.button_thickness)
-    if p.edge_radius:
-        caps = [edge for edge in button.edges() if edge.bounding_box().size.Y < 1e-5]
-        button = fillet(caps, min(p.edge_radius/2, p.button_thickness*.4))
-    cam = cam.fuse(stem, button)
+    button = make_thumb_button(p)
+    if p.button_dish_depth:
+        # Sew the common stem annulus directly. A coplanar boolean against
+        # the freeform pad is much slower and adds no useful geometry.
+        back = next(face for face in button.faces() if face.bounding_box().size.Y < 1e-5)
+        base = next(face for face in stem.faces()
+                    if face.geom_type == GeomType.PLANE
+                    and abs(face.center().Y+p.axial_clearance) < 1e-5)
+        seat = Face(back.outer_wire(), [base.outer_wire()])
+        grip = Solid(Shell([face for face in button.faces() if face != back]
+                           +[seat]+[face for face in stem.faces() if face != base]))
+        cam = cam.fuse(grip)
+    else:
+        cam = cam.fuse(stem, button)
     cam.label, cam.color = 'PLA - Quadratic staggered lifter and thumb button', Color(.90, .65, .20)
     return cam
 
@@ -980,6 +1080,15 @@ def export_print_parts(wallet, output):
     p = wallet.parameters
     tracker_label = ' + fixed tracker' if p.tracker_slot else ''
     exports = {}
+
+    def mesh_parts(shapes):
+        mesher = Mesher()
+        for shape in shapes:
+            tolerance = (BUTTON_MESH_DEFLECTION
+                         if shape is wallet.lifter and p.button_dish_depth else .01)
+            mesher.add_shape(shape, linear_deflection=tolerance)
+        return mesher
+
     for stem, shapes, label in (
         ('wallet_print', wallet.wallet_parts,
          f'Native wallet - {p.card_count} cards - {wallet.clip_style} clip{tracker_label}'),
@@ -991,8 +1100,7 @@ def export_print_parts(wallet, output):
             continue
         layout = Compound(children=[deepcopy(s) for s in shapes])
         export_step(layout, output/f'{stem}.step')
-        mesher = Mesher()
-        mesher.add_shape(shapes, linear_deflection=.01)
+        mesher = mesh_parts(shapes)
         iterator, items = mesher.model.GetBuildItems(), []
         while iterator.MoveNext():
             items.append(iterator.GetCurrent())
@@ -1014,8 +1122,7 @@ def export_print_parts(wallet, output):
         ('magnet_trays', wallet.carriers, 'magnet_trays', 'stl'),
     ):
         if shapes:
-            material_mesh = Mesher()
-            material_mesh.add_shape(shapes, linear_deflection=.01)
+            material_mesh = mesh_parts(shapes)
             material_mesh.write(output/f'{stem}.stl')
             exports[group][key] = f'{stem}.stl'
         else:
@@ -1025,8 +1132,7 @@ def export_print_parts(wallet, output):
     for old_part in output.glob('part_[0-9][0-9].stl'):
         old_part.unlink()
     for i, shape in enumerate(wallet.parts):
-        one = Mesher()
-        one.add_shape(shape, linear_deflection=.01)
+        one = mesh_parts([shape])
         one.write(output/f'part_{i:02d}.stl')
     return exports
 
@@ -1109,6 +1215,14 @@ def export_design(p, clip_style, output):
               'fan_view_side': 'button side; front card lowest, rear card highest',
               'button_arc_length_mm': radians(p.travel_degrees)*p.button_radius,
               'button_lever_radius_mm': p.button_radius,
+              'button_size_mm': [p.button_width, p.button_height, p.button_thickness],
+              'button_edge_radius_mm': p.button_rim_radius,
+              'button_dish_depth_mm': p.button_dish_depth,
+              'button_dish_size_mm': list(p.button_dish_size) if p.button_dish_depth else [0, 0],
+              'button_profile': 'continuous oval valley and rolled shoulders' if p.button_dish_depth else 'flat rounded capsule',
+              'button_center_thickness_mm': round(p.button_thickness-p.button_dish_depth, 3),
+              'button_mesh_deflection_mm': BUTTON_MESH_DEFLECTION if p.button_dish_depth else .01,
+              'button_projection_mm': p.axial_clearance+p.button_thickness,
               'longest_lifter_wall_gap_mm': p.inner_width/2+p.longest_toe_x,
               'case_edge_radius_mm': p.edge_radius,
               'case_rim_radius_mm': p.rim_radius,
