@@ -210,7 +210,9 @@ class WalletParameters:
 
     @property
     def clip_wall_depth(self):
-        return self.back_outer_y-self.clip_back_y
+        # Algebraically identical to subtracting the mounting planes,
+        # without cancellation at the 2.2 mm minimum wall setting.
+        return min(self.back_wall, self.clip_plate_thickness)
 
     @property
     def tracker_front_y(self):
@@ -932,6 +934,9 @@ def attach_clip(wallet):
             hinged.WIDTH+.7, thickness+1.6, 1.3,
             align=(Align.MIN, Align.MIN, Align.MIN))
         case = (case-axis-foot).fuse(fixed)-cavities
+        secondary_relief = hinged.secondary_hinge_relief(thickness)
+        if secondary_relief is not None:
+            case = case-mount*hinged.main_hinge_location(-90, thickness)*secondary_relief
         if side:
             closing = (mount*closing)-moving_location*pockets.plate_cavities()
         else:
@@ -940,7 +945,10 @@ def attach_clip(wallet):
         for shape, name in zip(wallet.extras, ('Root link', 'Closing plate')):
             shape.label, shape.color = f'PLA - Hinged money clip {name}', Color(.90, .65, .20)
     else:
-        parts = mixed.make_clip(magnet_pockets=not side, thickness=thickness)
+        anchor_options = ({'anchor_core_thickness': edge_load.CHANNEL_DEPTH,
+                           'anchor_skin': min(edge_load.BACKING, edge_load.FACE_SKIN)}
+                          if direct else {})
+        parts = mixed.make_clip(magnet_pockets=not side, thickness=thickness, **anchor_options)
         mount = Pos(0, face_y, 0)
         fixed, moving = mount*parts.fixed, mount*parts.moving
         fixed_location = mount*mixed.plate_location(thickness=thickness)
@@ -948,7 +956,8 @@ def attach_clip(wallet):
         cavities = (fixed_location*pockets.plate_cavities() if side
                     else clip_cavities(fixed_location*hinged.magnet_loading_location(True)))
         fixed = blend_clip_edges(fixed, cavities, p, face_y)
-        back, clearance, ramp = p.clip_back_y+.8, .35, .6
+        back = p.clip_back_y+(edge_load.BACKING if direct else .8)
+        clearance, ramp = .35, .6
         front = face_y+mixed.PRINT_GAP+thickness+1
         profile = Polygon((back+clearance, 0), (front, 0),
                           (front, mixed.ANCHOR_TOP+1), (back, mixed.ANCHOR_TOP+1),
@@ -1274,6 +1283,9 @@ def export_design(p, clip_style, output):
         report['magnet_loading'] = edge_load.design_report()
         report['fixed_clip_backing_mm'] = round(p.clip_back_y-p.rear_wall_inner_y+edge_load.BACKING, 6)
         report['magnet_loading']['hinged_second_joint_print_angle_degrees'] = -90 if clip_style == 'hinged' else None
+        report['magnet_loading']['hinged_second_joint_barrel_diameter_mm'] = (
+            2*hinged.second_hinge_radius(p.clip_plate_thickness) if clip_style == 'hinged' else None)
+        report['magnet_loading']['tpu_anchor_core_mm'] = edge_load.CHANNEL_DEPTH if clip_style == 'mixed' else None
     (output/'wallet_report.json').write_text(json.dumps(report, indent=2)+'\n')
     return wallet, report
 

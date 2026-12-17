@@ -1,4 +1,4 @@
-"""Direct side loading for two measured 20 x 10 x 1.8 mm magnets per face.
+"""Direct side loading for two 20 x 10 x 1 mm magnets per face.
 
 Coordinates match magnetic_money_clip: X is upright jaw length, Y is the
 loading direction, and Z is plate thickness. Integral release catches
@@ -15,9 +15,9 @@ from build123d import (
 import magnetic_money_clip as clip
 from side_loading_magnets import depth_prism, handed
 
-MAGNET_SIZE = (20.0, 10.0, 1.8)  # Measured thickness, rather than the listed 2 mm.
-BACKING = .8
-FACE_SKIN = .8
+MAGNET_SIZE = (20.0, 10.0, 1.0)
+BACKING = .6
+FACE_SKIN = .6
 CHANNEL_DEPTH = MAGNET_SIZE[2]  # Exact nominal thickness, without friction ribs.
 PLATE_THICKNESS = round(BACKING+CHANNEL_DEPTH+FACE_SKIN, 2)
 MAGNET_ROW = 40.0
@@ -34,8 +34,9 @@ MAGNET_LOW_X = MAGNET_ROW-MAGNET_SIZE[0]/2
 MAGNET_SEAT_Z = BACKING
 ENTRY_Y = -clip.WIDTH/2
 BEAM_WIDTH = .8
-BEAM_Z = BACKING+.3
-BEAM_DEPTH = CHANNEL_DEPTH-.6
+BEAM_FACE_CLEARANCE = .2
+BEAM_Z = BACKING+BEAM_FACE_CLEARANCE
+BEAM_DEPTH = CHANNEL_DEPTH-2*BEAM_FACE_CLEARANCE
 RELIEF = .3
 RELEASE_WEB_THICKNESS = .4
 CHANNEL_FLOOR_X = MAGNET_ROW-CHANNEL_HALF_HEIGHT
@@ -50,7 +51,9 @@ TOOTH_MAX_X = MAGNET_LOW_X+.4
 TOOTH_STOP_Y = MAGNET_OUTER_Y-.2
 RELEASE_TRAVEL = .6
 TOOL_THICKNESS = .4
-TOOL_WIDTH = 1.2
+TOOL_WIDTH = .6
+TOOL_FACE_CLEARANCE = .1
+TOOL_CHANNEL_DEPTH = CHANNEL_DEPTH-2*TOOL_FACE_CLEARANCE
 TOOTH_ROOT_X = ARCH_PEAK_X-1.0
 TOOL_CONTACT_X = ARCH_PEAK_X-.15
 TOOL_TIP_Y = ENTRY_Y+.6
@@ -128,7 +131,8 @@ def tool_channel(half_width=clip.WIDTH/2, side=-1):
     # Clear its lower corner as well as the blade itself.
     low = TOOL_CHANNEL_LOW_X
     high = TOOL_CHANNEL_HIGH_X
-    low_z, high_z = BACKING+.2, PLATE_THICKNESS-FACE_SKIN-.2
+    low_z = BACKING+TOOL_FACE_CLEARANCE
+    high_z = PLATE_THICKNESS-FACE_SKIN-TOOL_FACE_CLEARANCE
     profile = [(low, low_z), (high, low_z),
                (high, high_z), (low, high_z)]
     return handed(depth_prism(profile, -half_width-.2, TOOL_TIP_Y+.4), side)
@@ -200,7 +204,7 @@ def round_wallet_access_edges(body, half_width, back_wall, radius=.6):
     return fillet(rims, radius)
 
 
-def make_fit_test(wallet_width=58.98, back_wall=2.4):
+def make_fit_test(wallet_width=58.98, back_wall=PLATE_THICKNESS):
     if wallet_width < clip.WIDTH+2 or not isfinite(wallet_width):
         raise ValueError('Fit-test wallet width must be at least 39 mm')
     half = wallet_width/2
@@ -244,13 +248,15 @@ def design_report():
             'nominal_thickness_clearance_mm': 0.0,
             'friction_rib_count': 0,
             'release_separator_web_mm': RELEASE_WEB_THICKNESS,
+            'latch_depth_mm': BEAM_DEPTH,
+            'latch_face_clearance_mm': BEAM_FACE_CLEARANCE,
             'latch_engagement_mm': TOOTH_MAX_X-MAGNET_LOW_X,
             'release_travel_mm': RELEASE_TRAVEL,
             'release_tool_example_mm': [TOOL_WIDTH, TOOL_THICKNESS],
             'access': 'one direct-loading opening on each side of each plate',
             'magnet_pocket_roof': 'flat bridge',
             'magnet_pocket_bridge_span_mm': CHANNEL_DEPTH,
-            'tool_groove_bridge_span_mm': round(CHANNEL_DEPTH-.4, 2),
+            'tool_groove_bridge_span_mm': round(TOOL_CHANNEL_DEPTH, 2),
             'upright_latch_arm_degrees': 45, 'loose_printed_parts': 0}
 
 
@@ -260,7 +266,7 @@ def main(argv=None):
     from pathlib import Path
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wallet-width', type=float, default=58.98)
-    parser.add_argument('--back-wall', type=float, default=2.4)
+    parser.add_argument('--back-wall', type=float, default=PLATE_THICKNESS)
     parser.add_argument('--output', type=Path, default=Path('output/edge_grip_fit_test'))
     parser.add_argument('--view', action='store_true')
     parser.add_argument('--view-state', choices=('print', 'loaded'), default='print')
@@ -277,19 +283,23 @@ def main(argv=None):
     export_step(loaded, args.output/'edge_grip_loaded.step')
     report = {'magnet_size_mm': list(MAGNET_SIZE), 'magnet_count': 2,
               'plate_thickness_mm': PLATE_THICKNESS, 'face_skin_mm': FACE_SKIN,
-              'backing_mm': BACKING, 'channel_depth_mm': CHANNEL_DEPTH,
+              'backing_mm': BACKING+max(0, args.back_wall-PLATE_THICKNESS),
+              'wallet_wall_mm': args.back_wall, 'channel_depth_mm': CHANNEL_DEPTH,
               'center_spine_width_mm': CENTER_SPINE_WIDTH,
               'magnet_entry_recess_mm': MAGNET_ENTRY_RECESS,
               'loading_channel_length_mm': round(CHANNEL_END-ENTRY_Y, 2),
               'nominal_thickness_clearance_mm': 0.0, 'friction_rib_count': 0,
               'release_separator_web_mm': RELEASE_WEB_THICKNESS,
+              'latch_depth_mm': BEAM_DEPTH,
+              'latch_face_clearance_mm': BEAM_FACE_CLEARANCE,
               'magnet_pocket_roof': 'flat bridge',
               'magnet_pocket_bridge_span_mm': CHANNEL_DEPTH,
-              'tool_groove_bridge_span_mm': round(CHANNEL_DEPTH-.4, 2),
+              'tool_groove_bridge_span_mm': round(TOOL_CHANNEL_DEPTH, 2),
               'release_travel_mm': RELEASE_TRAVEL, 'loose_printed_parts': 0,
               'notes': ['Print upright, with support disabled in both loading channels.',
-                        f'The flat magnet-pocket roofs bridge {CHANNEL_DEPTH:g} mm between the PLA skins; tool grooves bridge {CHANNEL_DEPTH-.4:g} mm.',
-                        f'The smooth pocket matches the measured {MAGNET_SIZE[2]:g} mm thickness; actual fit depends on print and magnet tolerances.',
+                        f'The flat magnet-pocket roofs bridge {CHANNEL_DEPTH:g} mm between the PLA skins; tool grooves bridge {TOOL_CHANNEL_DEPTH:g} mm.',
+                        f'The smooth pocket matches the {MAGNET_SIZE[2]:g} mm magnet thickness; actual fit depends on print and magnet tolerances.',
+                        'Use variable-width walls for the 0.6 mm PLA faces and keep the 0.2 mm spring gaps clear.',
                         'Fit and release force need a trial with the actual magnets and filament.',
                         'Press the edge pad down through the side tool groove; its diagonal spring also moves outward.',
                         'A spare magnet against the outside skin can draw the seated magnet toward the entry for removal.']}

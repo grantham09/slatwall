@@ -12,6 +12,7 @@ import trimesh
 
 import edge_grip_magnets as edge
 import magnetic_money_clip as clip
+import mixed_filament_money_clip as mixed
 from merge_wallet_clip import as_manifold
 import parametric_wallet as wallet
 
@@ -71,7 +72,7 @@ class EdgeGripTests(unittest.TestCase):
             30, edge.CENTER_SPINE_WIDTH-.02, edge.PLATE_THICKNESS-.02,
             align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertAlmostEqual(common(self.body, spine), spine.volume, places=5)
-        self.assertAlmostEqual(sum(m.volume for m in edge.magnets()), 2*20*10*1.8)
+        self.assertAlmostEqual(sum(m.volume for m in edge.magnets()), 2*20*10*1)
 
     def test_smooth_pocket_fits_exact_magnet_thickness_and_latch_blocks_exit(self):
         for side in (-1, 1):
@@ -82,12 +83,13 @@ class EdgeGripTests(unittest.TestCase):
             # meets the full wall: there is no former 0.2 mm depth slack.
             for delta in (-.02, .02):
                 self.assertAlmostEqual(common(self.body, Pos(0, 0, delta)*magnet), 4.0, places=5)
-            self.assertGreater(common(self.body, Pos(0, side*.5, 0)*magnet), .1)
-        self.assertEqual(edge.MAGNET_SIZE, (20, 10, 1.8))
-        self.assertEqual(edge.CHANNEL_DEPTH, 1.8)
-        self.assertEqual(edge.PLATE_THICKNESS, 3.4)
-        self.assertEqual(edge.BACKING, .8)
-        self.assertEqual(edge.FACE_SKIN, .8)
+            self.assertGreater(common(self.body, Pos(0, side*.5, 0)*magnet), .05)
+        self.assertEqual(edge.MAGNET_SIZE, (20, 10, 1))
+        self.assertEqual(edge.CHANNEL_DEPTH, 1)
+        self.assertEqual(edge.PLATE_THICKNESS, 2.2)
+        self.assertEqual(edge.BACKING, .6)
+        self.assertEqual(edge.FACE_SKIN, .6)
+        self.assertAlmostEqual(edge.BEAM_DEPTH, .6, places=6)
 
     def test_depressed_catch_clears_frame_and_complete_magnet_exit(self):
         for side in (-1, 1):
@@ -154,7 +156,7 @@ class EdgeGripTests(unittest.TestCase):
             self.assertLess(abs(edge.TOOL_TIP_Y-edge.ENTRY_Y), .7)
 
     def test_fit_sample_prints_upright_as_one_manifold_part(self):
-        for wall in (2.4, 3.4, 3.6, 3.8):
+        for wall in (2.2, 2.4, 3.4):
             sample, _ = edge.make_fit_test(back_wall=wall)
             self.assertTrue(sample.is_valid)
             self.assertEqual(len(sample.solids()), 1)
@@ -165,12 +167,59 @@ class EdgeGripTests(unittest.TestCase):
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
 
 
+class ThinClipStructureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.hinged = clip.make_clip(90, -90, magnet_pockets=False,
+                                    thickness=2.2, upright_closing=True)
+        cls.mixed = mixed.make_clip(magnet_pockets=False, thickness=2.2,
+                                    anchor_core_thickness=1.0, anchor_skin=.6)
+
+    def test_thin_hinge_keeps_bearing_walls_and_captive_motion(self):
+        self.assertAlmostEqual(clip.second_hinge_radius(2.2)-clip.SECOND_BORE_D/2, .6, places=6)
+        root, closing, fixed = self.hinged
+        for shape in self.hinged:
+            self.assertTrue(shape.is_valid)
+            self.assertEqual(len(shape.solids()), 1)
+            self.assertAlmostEqual(shape.bounding_box().min.Z, 0, places=5)
+            mesher = Mesher()
+            mesher.add_shape(shape, linear_deflection=.01)
+            self.assertTrue(mesher.meshes[0].IsManifoldAndOriented())
+        for angle in (0, -15, -30, -45, -60, -75, -85, -90):
+            primary = clip.main_hinge_location(angle, 2.2)
+            moved = (primary*root, primary*clip.bottom_hinge_location(-angle, 2.2)*closing, fixed)
+            for a, b in combinations(moved, 2):
+                self.assertLess(common(a, b), 1e-6)
+        for sign in (-1, 1):
+            self.assertGreater(common(root, Pos(0, sign*.5, 0)*closing), .01)
+
+    def test_thin_tpu_keys_retain_both_skins_and_rigid_bridges(self):
+        parts = self.mixed
+        for shape in (parts.fixed, parts.moving, parts.tpu):
+            self.assertTrue(shape.is_valid)
+            self.assertEqual(len(shape.solids()), 1)
+        for a, b in combinations((parts.fixed, parts.moving, parts.tpu), 2):
+            self.assertLess(common(a, b), 1e-6)
+        z = mixed.ANCHOR_TOP-mixed.ANCHOR_WINDOW_TOP_WALL-mixed.ANCHOR_WINDOW_SIZE/2
+        for rigid, centre in ((parts.fixed, -1.1), (parts.moving, mixed.PRINT_GAP+1.1)):
+            for x in mixed.ANCHOR_CENTRES:
+                for offset in (-.8, .8):
+                    skin = Pos(x, centre+offset, 11.6)*Box(1, .58, .4)
+                    self.assertAlmostEqual(common(rigid, skin), skin.volume, places=6)
+                bridge = Pos(x, centre, z)*Box(.6, 2, .6)
+                self.assertAlmostEqual(common(rigid, bridge), bridge.volume, places=6)
+                self.assertLess(common(parts.tpu, bridge), 1e-6)
+            keys = mixed.make_anchor_keys(centre, core_thickness=1.0)
+            for sign in (-1, 1):
+                self.assertGreater(common(rigid, Pos(0, sign*.3, 0)*keys), .1)
+
+
 class EdgeWalletTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.builds = [wallet.make_wallet(wallet.WalletParameters(
             card_count=n, tracker_slot=True, back_wall=wall, magnet_loading='edge'), style)
-            for n, wall, style in ((3, 2.4, 'hinged'), (9, 3.4, 'mixed'))]
+            for n, wall, style in ((3, 2.4, 'hinged'), (9, 2.2, 'mixed'))]
 
     def test_both_clip_styles_preserve_upright_printing_and_have_no_trays(self):
         for build in self.builds:
@@ -190,7 +239,8 @@ class EdgeWalletTests(unittest.TestCase):
                 origin = mount.position
                 upright = (mount*Pos(1, 0, 0)).position-origin
                 self.assertAlmostEqual(upright.Z, 1, places=6)
-                skin = mount*Pos(edge.MAGNET_ROW, 0, edge.PLATE_THICKNESS-.4)*Box(20, 23, .8)
+                skin = mount*Pos(edge.MAGNET_ROW, 0, edge.PLATE_THICKNESS-edge.FACE_SKIN/2)*Box(
+                    20, 23, edge.FACE_SKIN)
                 self.assertAlmostEqual(common(body, skin), skin.volume, places=5)
                 spine = mount*Pos(edge.MAGNET_ROW, 0, .01)*Box(
                     30, edge.CENTER_SPINE_WIDTH-.02, edge.PLATE_THICKNESS-.02,
@@ -216,7 +266,7 @@ class EdgeWalletTests(unittest.TestCase):
             wallet.main(['--clip', 'mixed', '--magnet-loading', 'edge'])
             params, style, output = export.call_args.args
             self.assertEqual(style, 'mixed')
-            self.assertEqual(params.clip_plate_thickness, 3.4)
+            self.assertEqual(params.clip_plate_thickness, 2.2)
             self.assertEqual(output.name, '6_cards_mixed_edge_20x10')
         for args in (['--magnet-loading', 'edge'],
                      ['--clip', 'mixed', '--magnet-loading', 'edge', '--view-state', 'trays']):
@@ -237,6 +287,20 @@ class EdgeWalletTests(unittest.TestCase):
                     for distance in (0, .5, 1, 3, 8, 15, 30):
                         magnet = mesh_solid(Pos(0, side*distance, 0)*edge.magnets(side)[0])
                         self.assertLess(abs((frame ^ magnet).volume()), 1e-5)
+
+    def test_hinged_wallet_closes_without_thinning_the_card_backing(self):
+        build = next(b for b in self.builds if b.clip_style == 'hinged')
+        t = build.parameters.clip_plate_thickness
+        root, closing = build.extras
+        mount = build.magnet_mounts[1]*clip.bottom_hinge_location(-90, t).inverse()
+        for angle in (0, -30, -60, -85, -90):
+            primary = mount*clip.main_hinge_location(angle, t)*mount.inverse()
+            secondary = mount*clip.bottom_hinge_location(-angle, t)*mount.inverse()
+            self.assertLess(common(build.case, primary*root), 1e-6)
+            self.assertLess(common(build.case, primary*secondary*closing), 1e-6)
+        backing = Pos(0, build.parameters.rear_wall_inner_y+.3,
+                      t+clip.SECOND_PIVOT_X)*Box(clip.WIDTH-1, .6, 3)
+        self.assertAlmostEqual(common(build.case, backing), backing.volume, places=5)
 
 
 if __name__ == '__main__':

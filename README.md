@@ -740,7 +740,7 @@ or tracker thickness moves the entire clip to the new back wall.
 
 #### Large magnets with integral latches
 
-`--magnet-loading edge` selects a separate **20 × 10 × 1.8 mm magnet variant**
+`--magnet-loading edge` selects the thin **20 × 10 × 1 mm magnet trial**
 for either clip. Each face holds two parallel bars, **four magnets total**,
 with a solid **12.8 mm center rib**, widened from 3 mm by moving the magnets
 toward the sides. The existing small-magnet design remains the default.
@@ -748,19 +748,18 @@ toward the sides. The existing small-magnet design remains the default.
 ```sh
 uv run parametric_wallet.py --cards 6 --clip mixed --magnet-loading edge
 uv run parametric_wallet.py --cards 6 --clip hinged --tracker-slot \
-  --magnet-loading edge --back-wall 3.4
+  --magnet-loading edge --back-wall 2.2
 uv run --extra viewer parametric_wallet.py --cards 6 --clip mixed \
   --magnet-loading edge --view --view-state stowed
 ```
 
-The plates are **3.4 mm thick**, including **0.8 mm money-facing PLA** and
-at least **0.8 mm backing**. A `--back-wall 3.4` setting recesses the fixed
-plate flush with the wallet. Previous 3.6 and 3.8 mm wall settings remain
-valid and add 0.2 and 0.4 mm of backing respectively. The smooth channels
-are **exactly 1.8 mm deep in CAD**, using the measured magnet thickness
-rather than the listed 2 mm, with no added depth clearance or friction ribs.
-Each plate is **0.2 mm thinner** than the previous 3.6 mm design; both
-0.8 mm PLA walls are preserved.
+The plates are **2.2 mm thick**: **0.6 mm backing + 1 mm magnet + 0.6 mm
+money-facing PLA**. Each plate is 1.2 mm thinner than the preceding 3.4 mm
+design. The fixed plate fits **flush inside the default 2.4 mm wallet wall**,
+which adds 0.2 mm of backing behind it. No thicker wallet wall is needed.
+Use `--back-wall 2.2` for the minimum wall with 0.6 mm skins on both sides.
+The smooth pockets are exactly 1 mm deep with no extra depth clearance or
+friction ribs.
 An integral edge catch on one diagonal spring stops each magnet from
 sliding back out, and the continuous PLA face takes the magnetic pull.
 There are **no separate trays or covers**.
@@ -770,24 +769,37 @@ Each seated magnet ends **2.0 mm inside the clip's side edge**, reduced from
 0.1 mm between the inner magnet edge and its stop. This shortens the insertion
 distance and removes the long empty entry corridor. The 2 mm recess leaves
 room for the release catch and the finger bowls' existing 1.8 mm reach
-without thinning the PLA over the magnet. Through-plate thickness is 3.4 mm:
-1.8 mm for the magnet plus the two 0.8 mm walls.
+without thinning the PLA over the magnet. Through-plate thickness is 2.2 mm:
+1 mm for the magnet plus the two 0.6 mm walls.
 
 The fixed separator above the release opening has a **0.4 mm minimum wall**,
 including a **0.4 × 0.4 mm solid lip** at each side entrance. The spring and
 release pad sit slightly lower to preserve their motion and blade access.
-The former separator was only about 0.176 mm thick. Spring clearances remain
-0.3 mm, and the center rib remains 12.8 mm wide.
+The latch is 0.6 mm deep, with 0.2 mm clearances to both face skins. The
+center rib remains 12.8 mm wide.
 
 ![Section showing the 0.4 mm solid separator beside the release pad](docs/edge_grip_release_wall.png)
 
 Both plates print upright. The magnet pockets have **flat roofs**, bridging
-only **1.8 mm** between the PLA skins; the small tool grooves bridge **1.4 mm**.
+only **1 mm** between the PLA skins; the small tool grooves bridge **0.8 mm**.
 The former peaked roofs have been removed. Catch undersides and diagonal springs
 retain their 45-degree slopes, and the outside wallet entries remain rounded.
 Keep slicer supports out of those channels and spring clearances. The projecting card
 button can still use slicer support. On mixed-filament wallets, assign only
-the part labelled **TPU 95A** to TPU; the magnet catches remain PLA.
+the part labelled **TPU 95A** to TPU; the magnet catches remain PLA. Its
+captured anchor cores are reduced to 1 mm, leaving 0.6 mm PLA skins and
+retaining the rigid bridges through the keys. The flexible web remains 0.8 mm.
+
+The hinged version keeps a **3 mm lower bearing collar** around its existing
+1.2 mm axle and 0.3 mm radial clearance. This preserves a 0.6 mm bearing wall
+while the magnet plates stay 2.2 mm thick. A matching relief in the wallet
+lets that collar close; its roof slopes at 45 degrees for upright printing.
+
+Enable **variable-width walls** so the slicer produces the 0.6 mm faces and
+latch, and check the preview before printing. Keep the 0.2 mm spring gaps
+clear of supports. This is a thin-wall trial: start with the fit sample to
+check the skin, latch and magnet fit on your printer. Printing two samples
+also lets you try the magnetic grip across bills before printing a wallet.
 
 Start with the small [upright fit test](models/edge_grip_magnet_fit_test.3mf)
 and your actual magnets:
@@ -798,15 +810,15 @@ uv run --extra viewer edge_grip_magnets.py --view --view-state loaded
 ```
 
 Insert each magnet from its nearest side, past the catch and against the
-center stop. The pocket follows the measured 1.8 mm thickness with no extra
+center stop. The pocket follows the 1 mm thickness with no extra
 depth slack, but printer tolerances and magnet coatings still affect the fit.
-Try the sample first: a 1.8 mm CAD opening can print tight. The small
+Try the sample first: a 1 mm CAD opening can print tight. The small
 in-plane loading clearances remain, and rattle-free retention and release
 force need a physical trial. The former `--interference` and
 `--magnet-interference` options have been removed with the ribs.
 
-To remove a magnet, insert a thin blade (approximately **1.2 mm wide ×
-0.4 mm thick**) through the small groove below the side entry. The flat pad
+To remove a magnet, insert a fine blade or metal tip (approximately **0.6 mm
+wide × 0.4 mm thick**) through the small groove below the side entry. The flat pad
 is at the clip edge; the blade reaches only about **0.6 mm inside the clip**,
 after passing through the wallet's open side guide. Press the pad toward
 the wallet bottom, about **0.6 mm**, following its outward motion with the

@@ -86,7 +86,7 @@ def make_rigid_plate(*, moving=False, magnet_pockets=True, thickness=PLATE_THICK
     return original.add_finger_recesses(jaw, thickness) if moving else jaw
 
 
-def make_anchor_keys(y):
+def make_anchor_keys(y, core_thickness=ANCHOR_CORE_THICKNESS):
     """Buried, perforated TPU dovetails lock into both rigid face skins.
 
     PLA fills each diamond window, joining the front/back skins through the
@@ -104,14 +104,14 @@ def make_anchor_keys(y):
             (x+half_neck, flare_start), (x+half_head, flare_top),
             (x+half_head, ANCHOR_TOP), (x-half_head, ANCHOR_TOP),
             (x-half_head, flare_top), (x-half_neck, flare_start), align=None)
-        key = Pos(0, y+ANCHOR_CORE_THICKNESS/2, 0) * extrude(
-            Plane.XZ * outline, amount=ANCHOR_CORE_THICKNESS)
+        key = Pos(0, y+core_thickness/2, 0) * extrude(
+            Plane.XZ * outline, amount=core_thickness)
         half_window = ANCHOR_WINDOW_SIZE/2
         window_z = ANCHOR_TOP-ANCHOR_WINDOW_TOP_WALL-half_window
         window = Polygon((x, window_z-half_window), (x+half_window, window_z),
                          (x, window_z+half_window), (x-half_window, window_z), align=None)
-        cutter = Pos(0, y+ANCHOR_CORE_THICKNESS/2+.1, 0) * extrude(
-            Plane.XZ * window, amount=ANCHOR_CORE_THICKNESS+.2)
+        cutter = Pos(0, y+core_thickness/2+.1, 0) * extrude(
+            Plane.XZ * window, amount=core_thickness+.2)
         keys.append(key-cutter)
     return Compound(children=keys)
 
@@ -161,7 +161,8 @@ def make_tpu_bottom(gap=PRINT_GAP, thickness=PLATE_THICKNESS, *, root_radius=WEB
     return bottom
 
 
-def make_clip(gap=PRINT_GAP, *, magnet_pockets=True, thickness=PLATE_THICKNESS):
+def make_clip(gap=PRINT_GAP, *, magnet_pockets=True, thickness=PLATE_THICKNESS,
+              anchor_core_thickness=ANCHOR_CORE_THICKNESS, anchor_skin=.8):
     if gap < 0.4:
         raise ValueError('Keep at least 0.4 mm between upright jaws for printing')
     first_pocket = min(x for x, _ in original.MAGNET_CENTRES) - sum(original.CAP_SEAT_SIZE)/2
@@ -169,10 +170,14 @@ def make_clip(gap=PRINT_GAP, *, magnet_pockets=True, thickness=PLATE_THICKNESS):
         raise ValueError('TPU anchors need clearance below the first magnet seats')
     if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
         raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
-    if ANCHOR_CORE_THICKNESS > thickness-1.6+1e-9:
-        raise ValueError('Anchor sockets must retain at least 0.8 mm rigid face skins')
-    fixed_keys = make_anchor_keys(-thickness/2)
-    moving_keys = make_anchor_keys(gap+thickness/2)
+    if not isfinite(anchor_skin) or anchor_skin < .6:
+        raise ValueError('Anchor sockets need at least 0.6 mm rigid face skins')
+    if not isfinite(anchor_core_thickness) or anchor_core_thickness < .8:
+        raise ValueError('TPU anchor cores need at least 0.8 mm thickness')
+    if anchor_core_thickness > thickness-2*anchor_skin+1e-9:
+        raise ValueError(f'Anchor sockets must retain at least {anchor_skin:g} mm rigid face skins')
+    fixed_keys = make_anchor_keys(-thickness/2, anchor_core_thickness)
+    moving_keys = make_anchor_keys(gap+thickness/2, anchor_core_thickness)
     fixed = plate_location(gap=gap, thickness=thickness) * make_rigid_plate(
         magnet_pockets=magnet_pockets, thickness=thickness)
     moving = plate_location(True, gap, thickness) * make_rigid_plate(

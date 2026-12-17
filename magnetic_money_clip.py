@@ -15,7 +15,7 @@ its outer back stays continuous for wallet mounting. No glue is required.
 """
 from pathlib import Path
 from build123d import (
-    Align, Axis, Box, Compound, Cylinder, GeomType, Matrix, Plane, Polygon, Pos, RectangleRounded, Rot, Sphere,
+    Align, Axis, Box, Circle, Compound, Cylinder, GeomType, Matrix, Plane, Polygon, Pos, RectangleRounded, Rot, Sphere,
     BuildSketch, BuildLine, Bezier, Polyline, make_face,
     extrude, fillet, loft, export_step, export_stl,
 )
@@ -59,6 +59,7 @@ SECOND_LAND_HEIGHT = SECOND_RADIUS/3
 SECOND_LAND_HALF_WIDTH = SECOND_RADIUS*sqrt(5)/3
 SECOND_AXLE_D = 1.2
 SECOND_BORE_D = SECOND_AXLE_D + 2*RADIAL_CLEARANCE
+SECOND_MIN_WALL = .6
 SECOND_SHOULDER = SECOND_RADIUS + .4
 
 MAGNET_LENGTH = 10.0  # Along the jaw (X).
@@ -229,6 +230,8 @@ def round_barrel_ends(piece, barrel_radius, end_radius):
 
 def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True, thickness=PLATE_THICKNESS):
     """Build one jaw in its modelling orientation with reinforced hinge webs."""
+    if thickness < PIN_HOLE_D/2+.6-1e-9:
+        raise ValueError('The primary bearing needs at least a 0.6 mm radial wall')
     if magnet_pockets and abs(thickness-PLATE_THICKNESS) > 1e-6:
         raise ValueError('Custom thickness requires magnet_pockets=False and matching side channels')
     length = TIP_X - BODY_START_X
@@ -318,14 +321,40 @@ def make_jaw(knuckles, *, captive_axle=False, magnet_pockets=True, thickness=PLA
         jaw = jaw - pin_hole
 
     jaw = round_hinge_transitions(jaw, captive_axle, thickness)
-    return round_barrel_ends(jaw, thickness, HINGE_END_RADIUS)
+    end_radius = min(HINGE_END_RADIUS, (thickness-PIN_HOLE_D/2)/4)
+    return round_barrel_ends(jaw, thickness, end_radius)
+
+
+def second_hinge_radius(thickness=PLATE_THICKNESS):
+    """Preserve the bearing wall when the magnet plates become thinner."""
+    return max(thickness/2, SECOND_BORE_D/2+SECOND_MIN_WALL)
+
+
+def secondary_hinge_relief(thickness=PLATE_THICKNESS, clearance=.35):
+    """Opposing-jaw clearance for an enlarged lower bearing, in closed pose.
+
+    The teardrop points along +X, which becomes upright height when the
+    wallet jaw prints vertically. Its roof closes at 45 degrees.
+    """
+    radius = second_hinge_radius(thickness)
+    if radius <= thickness/2+1e-9:
+        return None
+    outer = radius+clearance
+    tangent = outer/sqrt(2)
+    profile = (Pos(SECOND_PIVOT_X, radius)*Circle(outer)
+               + Polygon((SECOND_PIVOT_X+tangent, radius-tangent),
+                         (SECOND_PIVOT_X+outer*sqrt(2), radius),
+                         (SECOND_PIVOT_X+tangent, radius+tangent), align=None))
+    return Pos(0, -WIDTH/2-clearance, 0)*extrude(
+        Plane.XZ*profile, amount=WIDTH+2*clearance, dir=(0, 1, 0))
 
 
 def split_bottom_jaw(jaw, thickness=PLATE_THICKNESS, *, upright_closing=False):
     """Two rigid pieces with a captive hinge ahead of the magnet channels."""
     def portion(low, high):
         return jaw & (Pos((low+high)/2, 0, 4) * Box(high-low, WIDTH+4, 20))
-    radius, shoulder = thickness/2, thickness/2+.4
+    radius = second_hinge_radius(thickness)
+    shoulder = radius+.4
     root = portion(-10, SECOND_PIVOT_X - shoulder)
     closing = portion(SECOND_PIVOT_X + shoulder, TIP_X + 1)
     root_knuckles, closing_knuckles = THREE_KNUCKLES, TWO_KNUCKLES
@@ -372,7 +401,7 @@ def split_bottom_jaw(jaw, thickness=PLATE_THICKNESS, *, upright_closing=False):
 
 def finger_recess_cutters(thickness=PLATE_THICKNESS):
     """Smooth bowls centred on the closing plate's three unhinged edges."""
-    middle = (SECOND_PIVOT_X + thickness/2+.4 + TIP_X)/2
+    middle = (SECOND_PIVOT_X + second_hinge_radius(thickness)+.4 + TIP_X)/2
     def bowl(rx, ry):
         return Sphere(1).transform_geometry(Matrix([
             [rx, 0, 0, 0], [0, ry, 0, 0],
@@ -395,8 +424,9 @@ def main_hinge_location(angle, thickness=PLATE_THICKNESS):
 
 
 def bottom_hinge_location(angle, thickness=PLATE_THICKNESS):
-    return (Pos(SECOND_PIVOT_X, 0, thickness/2) * Rot(0, angle, 0)
-            * Pos(-SECOND_PIVOT_X, 0, -thickness/2))
+    radius = second_hinge_radius(thickness)
+    return (Pos(SECOND_PIVOT_X, 0, radius) * Rot(0, angle, 0)
+            * Pos(-SECOND_PIVOT_X, 0, -radius))
 
 
 def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True,
@@ -420,6 +450,9 @@ def make_clip(open_angle=90.0, bottom_angle=0.0, *, magnet_pockets=True,
     closing = bottom_hinge_location(bottom_angle, thickness) * closing
     wallet = make_jaw(TWO_KNUCKLES, magnet_pockets=magnet_pockets, thickness=thickness)
     wallet = Pos(0, 0, 2*thickness) * Rot(180, 0, 0) * wallet
+    relief = secondary_hinge_relief(thickness)
+    if relief is not None:
+        wallet = wallet-relief
     wallet = main_hinge_location(-open_angle, thickness) * wallet
     return root, closing, wallet
 
