@@ -554,13 +554,17 @@ The **whole top corners flex outward** to release the cards. Two offset
 relief cuts in each **front and back broad face** leave **45-degree spring
 roots** below the corners. The upper cut curves down from the rim and
 turns inward; the lower cut approaches from the outer edge, as in the sketch.
-The defaults use a **24 mm flexing region**, **8 mm diagonal run** and
-**1.6 mm spring width**, measured normal to the diagonal. Each slot keeps
-**0.3 mm normal clearance** and rounded closed ends.
+The reinforced defaults use a **24 mm flexing region**, **8 mm diagonal run**
+and **2.4 mm spring width**, increased from 1.6 mm. A **4 mm-radius tangent
+bend** joins the vertical stem to the diagonal base instead of the previous
+tighter Bezier turn. Each slot keeps **0.3 mm normal clearance** and rounded
+closed ends, with 1.2 mm of case below those ends.
 
 The outer side wall is relieved at the lower root, leaving a **continuous
-0.8 mm inner card guide**. The diagonal face arms are intended to carry
-more of the bending load while the thinner guide contains the card edges.
+1.2 mm inner card guide**, increased from 0.8 mm. The thicker diagonal arms
+and guides are intended to give firmer retention with PETG while reducing
+stress at the bend where a dropped wallet cracked. The flexing length and
+lip projection keep their existing values.
 Cards encounter a smooth, unbroken side surface through the retaining lip.
 The main case perimeter and card-mouth rims remain rounded.
 
@@ -592,23 +596,20 @@ Gold highlights the spring geometry; the case prints as one piece.
 ![Close-up of the continuous shoulder and rounded inward return](docs/parametric_wallet_retainer_profile.png)
 
 `catch_length`, `catch_face_gap`, `catch_projection`, `catch_root_run`,
-`catch_root_width` and `catch_guide_thickness` adjust this design. `side_wall`
+`catch_root_width`, `catch_root_radius` and `catch_guide_thickness` adjust this design. `side_wall`
 sets the full corner-wall envelope above and below the relieved root.
 Validation reserves room for the diagonal roots, guide and rounded lips.
 `top_catches=False` removes the noses and root reliefs. With the tracker
 option, the divider rails stop below the flexures. Both compartments share
 the corner clamps; the tracker stays on its independent fixed floor.
 
-Try the [upright top-section fit test](models/parametric_wallet_top_fit_test.3mf)
-before a complete wallet. It keeps the actual corner roots and print
-orientation in a **26 mm-high** sample for the default six-card case.
-Check insertion, release and repeated flexing with your cards. Regenerate
-the sample for your capacity or tracker option with:
-
-```sh
-uv run parametric_wallet.py --cards 6 --retention-fit-test
-uv run parametric_wallet.py --cards 6 --tracker-slot --retention-fit-test --view
-```
+Use the complete wallet for the PETG print trial. Use the filament maker's
+PETG profile, at least four wall loops, and check that the roots slice solid.
+The part labels and `wallet_pla.stl` filename identify the rigid group; those
+parts can be assigned PETG in the slicer. Keep the named TPU 95A component
+assigned to TPU for the mixed-filament clip. Evaluate insertion force,
+ejection and drop retention with the intended cards; CAD checks establish
+clearance and connectivity, not a measured grip or impact strength.
 
 ![Wallet interior with the back wall hidden](docs/parametric_wallet_inside.png)
 

@@ -69,8 +69,9 @@ class WalletParameters:
     catch_projection: float = 1.4
     catch_face_gap: float = 0.3
     catch_root_run: float = 8.0
-    catch_root_width: float = 1.6
-    catch_guide_thickness: float = 0.8
+    catch_root_width: float = 2.4
+    catch_guide_thickness: float = 1.2
+    catch_root_radius: float = 4.0
     magnet_loading: str = 'side'
     tracker_slot: bool = False
     tracker_thickness: float = 1.78  # Pebblebee Card 5 listing; adjustable for other trackers.
@@ -127,8 +128,12 @@ class WalletParameters:
                 raise ValueError('Use a diagonal spring width between 1.2 and 2.4 mm')
             if not .8 <= self.catch_guide_thickness <= self.side_wall-.4:
                 raise ValueError('Keep at least 0.8 mm of inner guide and 0.4 mm of outer root relief')
-            if self.catch_root_top_z+1.5 >= self.height-6:
+            if not isfinite(self.catch_root_radius) or not 1 <= self.catch_root_radius <= 6:
+                raise ValueError('Use a catch root bend radius between 1 and 6 mm')
+            if self.catch_root_bend_start_z+.5 >= self.height-6:
                 raise ValueError('Increase catch_length to leave room above the diagonal roots')
+            if self.catch_root_bend_end_x <= self.catch_root_end_x+.8:
+                raise ValueError('Increase catch_root_run to leave room after the rounded bend')
             if self.catch_root_end_x < 8 or self.catch_root_outer_end_z <= self.catch_base_z+.5:
                 raise ValueError('The diagonal catch roots need clearance from the centre and base')
         if not 1 <= self.travel_degrees <= 55:
@@ -342,7 +347,22 @@ class WalletParameters:
 
     @property
     def catch_root_top_z(self):
-        return self.catch_base_z+self.catch_root_run+2
+        # Keep 1.2 mm of case below the closed relief ends as the root
+        # widens, rather than pushing those cuts down into the anchor.
+        return (self.catch_base_z+1.2+self.catch_face_end_x-self.catch_root_end_x
+                +(self.catch_root_width+self.catch_face_gap)*sqrt(2))
+
+    @property
+    def catch_root_bend_start_z(self):
+        return self.catch_root_top_z+self.catch_root_radius*(sqrt(2)-1)
+
+    @property
+    def catch_root_bend_end_x(self):
+        return self.catch_face_end_x-self.catch_root_radius*(1-1/sqrt(2))
+
+    @property
+    def catch_root_bend_end_z(self):
+        return self.catch_root_top_z-self.catch_root_radius*(1-1/sqrt(2))
 
     @property
     def catch_root_end_x(self):
@@ -515,17 +535,18 @@ def make_top_catch(p, sign, front_y=None, back_y=None):
 
 def catch_relief_paths(p, sign):
     """Offset, rounded-ended slots leave a 45-degree spring in each face."""
-    stem, end, root = p.catch_face_end_x, p.catch_root_end_x, p.catch_root_top_z
-    turn = 1.5
+    stem, end = p.catch_face_end_x, p.catch_root_end_x
+    radius, start_z = p.catch_root_radius, p.catch_root_bend_start_z
     def point(x, z):
         return (sign*x, z)
     with BuildLine() as upper:
         Bezier(point(p.catch_face_top_x, p.height+.4),
                point(p.catch_face_top_x, p.height-3.7),
-               point(stem, p.height-6), point(stem, root+turn))
-        Bezier(point(stem, root+turn), point(stem, root+turn/3),
-               point(stem-turn/2, root-turn/2), point(stem-turn, root-turn))
-        Polyline(point(stem-turn, root-turn), point(end, p.catch_root_inner_end_z))
+               point(stem, p.height-6), point(stem, start_z))
+        CenterArc(point(stem-radius, start_z), radius,
+                  0 if sign == 1 else 180, -45*sign)
+        Polyline(point(p.catch_root_bend_end_x, p.catch_root_bend_end_z),
+                 point(end, p.catch_root_inner_end_z))
     outer = p.outer_width/2+.4
     with BuildLine() as lower:
         Polyline(point(outer, p.catch_root_outer_end_z+outer-end),
@@ -1089,6 +1110,7 @@ def export_retention_sample(p, output):
               'tracker_slot': p.tracker_slot, 'case_width_mm': p.outer_width,
               'case_depth_mm': p.back_outer_y, 'sample_height_mm': sample.bounding_box().size.Z,
               'root_angle_degrees': 45, 'root_width_mm': p.catch_root_width,
+              'root_bend_radius_mm': p.catch_root_radius,
               'inner_guide_thickness_mm': p.catch_guide_thickness,
               'clearance_travel_per_side_mm': p.catch_clearance_travel,
               'notes': ['Print upright in the intended wallet material.',
@@ -1266,6 +1288,7 @@ def export_design(p, clip_style, output):
                             'root_angle_degrees': 45 if p.top_catches else None,
                             'root_run_mm': p.catch_root_run if p.top_catches else None,
                             'root_width_mm': p.catch_root_width if p.top_catches else None,
+                            'root_bend_radius_mm': p.catch_root_radius if p.top_catches else None,
                             'inner_guide_thickness_mm': p.catch_guide_thickness if p.top_catches else None,
                             'side_guides_continuous': True,
                             'shared_tracker_corner_clamps': p.tracker_slot and p.top_catches,

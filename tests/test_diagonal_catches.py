@@ -79,6 +79,37 @@ class DiagonalCatchTests(unittest.TestCase):
                 gap = Pos(sign*x, (front+back)/2, z)*Box(.1, .1, .1)
                 self.assertLess(common_volume(build.case, gap), 1e-8)
 
+    def test_root_knees_are_tangent_and_keep_material_through_the_turn(self):
+        for build in self.builds:
+            p = build.parameters
+            self.assertGreaterEqual(p.catch_root_width, 2.4)
+            self.assertGreaterEqual(p.catch_guide_thickness, 1.2)
+            self.assertAlmostEqual(p.catch_root_outer_end_z-p.catch_base_z, 1.2, places=6)
+            for sign in (-1, 1):
+                upper, _ = wallet.catch_relief_paths(p, sign)
+                edges = list(upper.edges())
+                arcs = [edge for edge in edges if edge.geom_type == GeomType.CIRCLE]
+                self.assertEqual(len(arcs), 1)
+                bend = arcs[0]
+                self.assertAlmostEqual(bend.radius, 4.0, places=6)
+                for end in (0, 1):
+                    point, tangent = bend.position_at(end), bend.tangent_at(end)
+                    neighbors = [edge for edge in edges if edge != bend]
+                    matches = [edge.tangent_at(t) for edge in neighbors for t in (0, 1)
+                               if (edge.position_at(t)-point).length < 1e-6]
+                    self.assertEqual(len(matches), 1)
+                    self.assertGreater(abs(tangent.normalized().dot(matches[0].normalized())), .99999)
+                # Solid material across the curved knee, rather than a
+                # thin neck at the transition from vertical to diagonal.
+                for t in (0, .25, .5, .75, 1):
+                    point = bend.position_at(t)
+                    tangent = bend.tangent_at(t).normalized()
+                    normal_x, normal_z = -sign*tangent.Y, sign*tangent.X
+                    for y in (p.front_wall/2, p.rear_wall_inner_y+p.back_wall/2):
+                        probe = Pos(point.X+1.95*normal_x, y,
+                                    point.Y+1.95*normal_z)*Box(.04, .04, .04)
+                        self.assertAlmostEqual(common_volume(build.case, probe), probe.volume, places=7)
+
     def test_lips_hold_lowered_cards_and_clear_when_opened(self):
         for build in self.builds:
             p = build.parameters
@@ -100,6 +131,7 @@ class DiagonalCatchTests(unittest.TestCase):
     def test_root_dimensions_are_validated_and_retention_can_be_disabled(self):
         for values in ({'catch_root_run': 4}, {'catch_root_width': .8},
                        {'catch_guide_thickness': .4}, {'catch_guide_thickness': 1.8},
+                       {'catch_root_radius': .5}, {'catch_root_radius': 7},
                        {'catch_length': 12}):
             with self.assertRaises(ValueError):
                 wallet.WalletParameters(**values)
