@@ -1,13 +1,9 @@
-"""Direct magnet loading, skin coverage and an assumed catch release envelope.
-
-The spring bend checks clearance, not material strain or release force.
-"""
+"""Smooth edge pockets, unobstructed loading paths and thin clip structure."""
 from itertools import combinations
 import unittest
 from unittest.mock import patch
 
-from build123d import Align, Box, Compound, Mesher, Pos
-import numpy as np
+from build123d import Align, Box, Mesher, Pos, Rot
 import trimesh
 
 import edge_grip_magnets as edge
@@ -22,26 +18,14 @@ def common(first, second):
     return sum(s.volume for s in result) if isinstance(result, list) else result.volume if result else 0
 
 
-def mesh_solid(shape, travel=0, side=-1):
+def mesh_solid(shape):
     mesher = Mesher()
     mesher.add_shape(shape, linear_deflection=.005)
     meshes = [trimesh.Trimesh(
         vertices=[v.Coordinates[:3] for v in mesh.GetVertices()],
         faces=[mesh.GetTriangle(i).Indices[:3] for i in range(mesh.GetTriangleCount())],
         process=False) for mesh in mesher.meshes]
-    result = as_manifold(trimesh.util.concatenate(meshes))
-    if travel:
-        # An anchored displacement envelope normal to the diagonal spring.
-        # It is deliberately not a stiffness or fatigue prediction.
-        def bend(vertices):
-            result = vertices.copy()
-            t = np.clip((vertices[:, 0]-edge.ROOT_X)/(edge.ARCH_PEAK_X-edge.ROOT_X), 0, 1)
-            displacement = travel*t*t*(3-2*t)
-            result[:, 0] -= displacement
-            result[:, 1] += side*displacement
-            return result
-        result = result.refine_to_length(.3).warp_batch(bend)
-    return result
+    return as_manifold(trimesh.util.concatenate(meshes))
 
 
 class EdgeGripTests(unittest.TestCase):
@@ -50,14 +34,8 @@ class EdgeGripTests(unittest.TestCase):
         blank = Pos(edge.FIT_HEIGHT/2, 0, 0)*Box(
             edge.FIT_HEIGHT, clip.WIDTH, edge.PLATE_THICKNESS,
             align=(Align.CENTER, Align.CENTER, Align.MIN))
-        cls.body = (blank-edge.plate_cavities()).fuse(edge.plate_features())
-        cls.latches = Compound([edge.latch(s) for s in (-1, 1)])
-        cls.frame = blank-edge.plate_cavities()-cls.latches
-        # Subtract coincident spring roots in mesh space: the artificial
-        # CAD subtraction leaves zero-width seams at the shared roots.
-        cls.frame_mesh = mesh_solid(cls.body)-mesh_solid(cls.latches)
-        cls.catch_mesh = {s: {t: mesh_solid(edge.latch(s), t, s) for t in (0, .3, edge.RELEASE_TRAVEL)}
-                          for s in (-1, 1)}
+        cls.body = blank-edge.plate_cavities()
+        cls.body_mesh = mesh_solid(cls.body)
 
     def test_one_connected_plate_with_continuous_skins_and_spine(self):
         self.assertTrue(self.body.is_valid)
@@ -74,33 +52,25 @@ class EdgeGripTests(unittest.TestCase):
         self.assertAlmostEqual(common(self.body, spine), spine.volume, places=5)
         self.assertAlmostEqual(sum(m.volume for m in edge.magnets()), 2*20*10*1)
 
-    def test_smooth_pocket_fits_exact_magnet_thickness_and_latch_blocks_exit(self):
+    def test_smooth_pocket_fits_exact_magnet_thickness(self):
         for side in (-1, 1):
             magnet = edge.magnets(side)[0]
-            self.assertLess(common(self.frame, magnet), 1e-6)
             self.assertLess(common(self.body, magnet), 1e-6)
-            # A magnet displaced through either broad face immediately
-            # meets the full wall: there is no former 0.2 mm depth slack.
+            # Nominal contact on both faces, without depth slack. Friction
+            # force still depends on the actual print and magnet coating.
             for delta in (-.02, .02):
                 self.assertAlmostEqual(common(self.body, Pos(0, 0, delta)*magnet), 4.0, places=5)
-            self.assertGreater(common(self.body, Pos(0, side*.5, 0)*magnet), .05)
         self.assertEqual(edge.MAGNET_SIZE, (20, 10, 1))
         self.assertEqual(edge.CHANNEL_DEPTH, 1)
         self.assertEqual(edge.PLATE_THICKNESS, 2.2)
         self.assertEqual(edge.BACKING, .6)
         self.assertEqual(edge.FACE_SKIN, .6)
-        self.assertAlmostEqual(edge.BEAM_DEPTH, .6, places=6)
 
-    def test_depressed_catch_clears_frame_and_complete_magnet_exit(self):
+    def test_magnets_slide_all_the_way_out_without_releasing_anything(self):
         for side in (-1, 1):
-            for travel in (.3, edge.RELEASE_TRAVEL):
-                self.assertLess(abs((self.catch_mesh[side][travel] ^ self.frame_mesh).volume()), 1e-5)
-            catch = self.catch_mesh[side][edge.RELEASE_TRAVEL]
-            self.assertLess(abs((catch ^ self.frame_mesh).volume()), 1e-5)
             for distance in (0, .2, .5, 1, 3, 8, 15, 30):
                 magnet = mesh_solid(Pos(0, side*distance, 0)*edge.magnets(side)[0])
-                self.assertLess(abs((magnet ^ self.frame_mesh).volume()), 1e-5)
-                self.assertLess(abs((magnet ^ catch).volume()), 1e-5)
+                self.assertLess(abs((magnet ^ self.body_mesh).volume()), 1e-5)
 
     def test_flat_roof_bridges_the_measured_magnet_thickness(self):
         roof_x = edge.MAGNET_ROW+edge.MAGNET_SIZE[0]/2+.1
@@ -112,36 +82,18 @@ class EdgeGripTests(unittest.TestCase):
             air = Pos(-.02, 0, 0)*roof
             self.assertAlmostEqual(common(self.body, roof), roof.volume, places=6)
             self.assertLess(common(self.body, air), 1e-7)
-            self.assertAlmostEqual(edge.tool_channel(side=side).bounding_box().max.X,
-                                   edge.CHANNEL_FLOOR_X-.4, places=6)
+        # The former spring and release openings below the pocket are solid.
+        band = Pos(edge.CHANNEL_FLOOR_X-6, -clip.WIDTH/2, edge.BACKING)*Box(
+            6, clip.WIDTH, edge.CHANNEL_DEPTH, align=(Align.MIN, Align.MIN, Align.MIN))
+        self.assertAlmostEqual(common(self.body, band), band.volume, places=5)
 
-    def test_blade_reaches_actual_release_pad_below_the_magnet(self):
-        for side in (-1, 1):
-            for travel in (0, .3, edge.RELEASE_TRAVEL):
-                t = (edge.TOOL_CONTACT_X-edge.ROOT_X)/(edge.ARCH_PEAK_X-edge.ROOT_X)
-                pad_travel = travel*t*t*(3-2*t)
-                tool = edge.handed(Pos(edge.TOOL_CONTACT_X-pad_travel, -32,
-                                       (edge.PLATE_THICKNESS-edge.TOOL_WIDTH)/2)*Box(
-                    edge.TOOL_THICKNESS, edge.TOOL_TIP_Y-pad_travel+32, edge.TOOL_WIDTH,
-                    align=(Align.MIN, Align.MIN, Align.MIN)), side)
-                self.assertLess(common(self.frame, tool), 1e-7)
-                tool_mesh = mesh_solid(tool)
-                catch = self.catch_mesh[side][travel]
-                self.assertLess(abs((tool_mesh ^ catch).volume()), 1e-5)
-                self.assertLess(catch.min_gap(tool_mesh, .02), .01)
-                self.assertLess(common(edge.magnets(side)[0], tool), 1e-7)
+    def test_wallet_entries_are_symmetric_without_a_lower_tool_groove(self):
+        guides = edge.access_cavities(29.49, edge.PLATE_THICKNESS)
+        reflected = Pos(2*edge.MAGNET_ROW, 0, 0)*Rot(0, 0, 180)*guides
+        self.assertAlmostEqual(common(guides, reflected), guides.volume, places=5)
+        self.assertEqual(len(guides.solids()), 2)
 
-    def test_release_separator_is_a_full_point_four_mm_wall(self):
-        for ceiling in (edge.TOOL_CHANNEL_HIGH_X, edge.ARCH_PEAK_X+edge.RELIEF*2**.5):
-            self.assertGreaterEqual(edge.CHANNEL_FLOOR_X-ceiling, .4-1e-7)
-        # Check actual material, including the thin edge lip beside the
-        # rounded catch relief. Both in-plane dimensions must print.
-        for side in (-1, 1):
-            wall = edge.handed(Pos(edge.CHANNEL_FLOOR_X-.4, edge.ENTRY_Y, edge.BACKING)*Box(
-                .4, .4, edge.CHANNEL_DEPTH, align=(Align.MIN, Align.MIN, Align.MIN)), side)
-            self.assertAlmostEqual(common(self.body, wall), wall.volume, places=7)
-
-    def test_edge_catches_leave_a_wide_spine_and_short_insertion_path(self):
+    def test_wide_spine_and_short_insertion_path_are_preserved(self):
         self.assertEqual(edge.CENTER_SPINE_WIDTH, 12.8)
         self.assertAlmostEqual(edge.CHANNEL_END-edge.ENTRY_Y, 12.1, places=6)
         for side in (-1, 1):
@@ -149,19 +101,14 @@ class EdgeGripTests(unittest.TestCase):
             recess = clip.WIDTH/2-(abs(magnet.min.Y) if side == -1 else magnet.max.Y)
             self.assertAlmostEqual(recess, 2.0, places=6)
             self.assertGreater(recess, clip.FINGER_RECESS_REACH)
-            latch = edge.latch(side).bounding_box()
-            self.assertGreaterEqual(latch.min.Y, -clip.WIDTH/2-1e-7)
-            self.assertLessEqual(latch.max.Y, clip.WIDTH/2+1e-7)
-            self.assertGreater(abs(edge.TOOTH_STOP_Y), clip.WIDTH/2-2)
-            self.assertLess(abs(edge.TOOL_TIP_Y-edge.ENTRY_Y), .7)
 
-    def test_fit_sample_prints_upright_as_one_manifold_part(self):
+    def test_optional_fit_geometry_prints_upright_as_one_manifold_part(self):
         for wall in (2.2, 2.4, 3.4):
             sample, _ = edge.make_fit_test(back_wall=wall)
             self.assertTrue(sample.is_valid)
             self.assertEqual(len(sample.solids()), 1)
             self.assertAlmostEqual(sample.bounding_box().min.Z, 0, places=5)
-            self.assertAlmostEqual(sample.bounding_box().size.Z, edge.FIT_HEIGHT-edge.ARCH_BASE_X+2, places=5)
+            self.assertAlmostEqual(sample.bounding_box().size.Z, edge.FIT_HEIGHT-edge.FIT_BOTTOM_X, places=5)
             mesh = Mesher()
             mesh.add_shape(sample, linear_deflection=.01)
             self.assertTrue(mesh.meshes[0].IsManifoldAndOriented())
@@ -273,17 +220,12 @@ class EdgeWalletTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 wallet.main(args)
 
-    def test_edge_pad_and_bent_spring_clear_the_recessed_wallet_guides(self):
-        rest = mesh_solid(edge.plate_features())
-        bent = {(s, t): mesh_solid(edge.latch(s), t, s)
-                for s in (-1, 1) for t in (.3, edge.RELEASE_TRAVEL)}
+    def test_magnets_slide_through_recessed_wallet_guides_without_a_latch(self):
         for build in self.builds:
             moving = build.extras[1 if build.clip_style == 'hinged' else 0]
             for mount, body in zip(build.magnet_mounts, (build.case, moving)):
-                frame = mesh_solid(mount.inverse()*body)-rest
+                frame = mesh_solid(mount.inverse()*body)
                 for side in (-1, 1):
-                    for travel in (.3, edge.RELEASE_TRAVEL):
-                        self.assertLess(abs((frame ^ bent[side, travel]).volume()), 1e-5)
                     for distance in (0, .5, 1, 3, 8, 15, 30):
                         magnet = mesh_solid(Pos(0, side*distance, 0)*edge.magnets(side)[0])
                         self.assertLess(abs((frame ^ magnet).volume()), 1e-5)

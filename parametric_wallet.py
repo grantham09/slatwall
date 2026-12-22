@@ -1005,13 +1005,6 @@ def attach_clip(wallet):
         wallet.case.label, wallet.case.color = case.label, case.color
         wallet.magnet_mounts = [fixed_location, moving_location]
         if direct:
-            wallet.case = wallet.case.fuse(fixed_location*edge_load.plate_features())
-            wallet.case.label, wallet.case.color = case.label, case.color
-            index = 1 if wallet.clip_style == 'hinged' else 0
-            closing = wallet.extras[index]
-            combined = closing.fuse(moving_location*edge_load.plate_features())
-            combined.label, combined.color = closing.label, closing.color
-            wallet.extras[index] = combined
             for location in wallet.magnet_mounts:
                 wallet.inspection_magnets.extend(location*m for m in edge_load.magnets())
             return
@@ -1322,7 +1315,7 @@ def main(argv=None):
                         help=f'Back wall in mm; {side_load.PLATE_THICKNESS:.1f} makes tray plates flush, {edge_load.PLATE_THICKNESS:.1f} for the edge variant')
     parser.add_argument('--clip', choices=('none', 'hinged', 'mixed'), default='none')
     parser.add_argument('--magnet-loading', choices=('side', 'caps', 'edge'), default='side',
-                        help=f'Side trays (default), legacy caps, or smooth 20x10x{edge_load.MAGNET_SIZE[2]:g} mm pockets with integral latches')
+                        help=f'Side trays (default), legacy caps, or smooth friction-fit 20x10x{edge_load.MAGNET_SIZE[2]:g} mm pockets')
     parser.add_argument('--tracker-slot', action='store_true',
                         help='Add a stationary Pebblebee card pocket behind the lifting cards')
     parser.add_argument('--tracker-thickness', type=float, default=1.78,
